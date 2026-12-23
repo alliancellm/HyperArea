@@ -1,0 +1,732 @@
+@font-face {
+  font-family: 'font';
+  src: url('../font.ttf') format('truetype');
+  font-weight: normal;
+  font-style: normal;
+}
+   
+   :root {
+    --background-start: #1abc9c; 
+    --background-end: #2e82cc; 
+    --surface-color: rgba(255, 255, 255, 0.767);
+    --blur-effect: blur(25px); 
+    --primary-accent: #3a86ff; 
+    --text-color: #f0f0f0; 
+    --icon-color: #333232;
+    --danger-color: #ef4444; 
+    --success-color: #22c55e;
+}
+
+* { 
+    margin: 0; 
+    padding: 0; 
+    box-sizing: border-box; 
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Call aktivitesi animasyonları */
+.call-container {
+    animation: callSlideIn 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@keyframes callSlideIn {
+    0% { 
+        opacity: 0; 
+        transform: scale(0.95) translateY(20px); 
+    }
+    100% { 
+        opacity: 1; 
+        transform: scale(1) translateY(0); 
+    }
+}
+
+/* Buton animasyonları */
+.call-button {
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    transform: scale(1);
+}
+
+.call-button:hover {
+    transform: scale(1.05);
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+}
+
+.call-button:active {
+    transform: scale(0.95);
+    transition: all 0.1s ease;
+}
+
+/* Video animasyonları */
+.video-container {
+    animation: videoFadeIn 0.6s ease-out;
+}
+
+@keyframes videoFadeIn {
+    0% { opacity: 0; }
+    100% { opacity: 1; }
+}
+
+/* Status text animasyonları */
+.status-text {
+    animation: statusPulse 2s ease-in-out infinite;
+}
+
+@keyframes statusPulse {
+    0%, 100% { opacity: 0.8; }
+    50% { opacity: 1; }
+}
+.side-panel-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.35);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+    z-index: 900;
+}
+.side-panel-backdrop.open {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+body {
+    height: 100vh;
+    margin: 0;
+    overflow-x: hidden;
+    background-image: linear-gradient(135deg, var(--background-start), var(--background-end));
+    font-family: "font", Roboto, sans-serif;
+    color: var(--text-color);
+    display: flex;
+    flex-direction: column;
+}
+
+/* Video container stilleri */
+.video-container {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+}
+
+.remote-video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    background: #000;
+}
+
+.local-preview-container {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    width: 120px;
+    height: 160px;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    background: rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(10px);
+}
+
+.local-video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.profile-placeholder {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.7);
+    color: white;
+    font-size: 12px;
+    text-align: center;
+}
+
+.profile-placeholder .gradient-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--background-start), var(--background-end));
+    margin-bottom: 8px;
+}
+
+/* Sesli arama için video gizle */
+.audio-call .video-container {
+    display: none;
+}
+/* Safe area for mobile notch */
+body {
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: calc(env(safe-area-inset-bottom) + 8px);
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+}
+.gradient-icon {
+    width: 100px;
+    height: 100px;
+    background: linear-gradient(135deg, #2e82cc, #1abc9c); /* geçişli renk */
+    -webkit-mask: url('img/account.png') no-repeat center / contain;
+    mask: url('img/account.png') no-repeat center / contain;
+}
+
+
+/* === Kullanıcı Alanı === */
+.users-container {
+    flex: 1 1 auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 20px;
+    padding: 20px;
+    overflow-y: auto;
+    min-height: 0;
+    transition: filter 0.4s ease;
+}
+/* ======kullanıcı listesi =========*/
+/* ===== DÜZELTİLMİŞ SIDE PANEL ===== */
+.side-panel {
+  position: fixed;
+  top: 10px;           /* sayfanın üstünden 10px boşluk */
+  bottom: 80px;        /* call-footer’ın üstünde kalması için */
+  right: 10px;         /* sayfanın sağından 10px boşluk */
+  width: 0;            /* kapalıyken genişlik 0 */
+  background-color: var(--surface-color);
+  backdrop-filter: var(--blur-effect);
+  border-radius: 15px;
+  color: rgb(143, 143, 143);
+  overflow-x: hidden;
+  transition: 0.3s; /* yumuşak açılma */
+  padding-top: 60px;
+  z-index: 1000;
+}
+
+/* İçerik genişlediğinde scroll çıkması için */
+.side-panel.open {
+  width: 300px; /* örnek genişlik */
+  overflow-y: auto;
+}
+
+/* Footer çevresine margin */
+.call-footer-card, .call-footer-card2 {
+  margin: 10px; /* tüm etrafında 10px boşluk */
+}
+
+/* Panel içindeki buton */
+.side-panel button {
+  background: none;
+  border: none;
+  color: white;
+  font-size: 20px;
+  cursor: pointer;
+  position: absolute;
+  top: 10px;
+  right: 20px;
+}
+/*end*/
+/* Tek kart varsa ortala */
+.users-container:has(.video-card:only-child) {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 0;
+}
+
+/* === Video Kart === */
+.video-card {
+    aspect-ratio: 16 / 9;
+    border-radius: 16px;
+    background-color: #000;
+    overflow: hidden;
+    position: relative;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    animation: fadeInScale 0.5s ease-out forwards;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+.user-default-card {
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.767);
+    backdrop-filter: var(--blur-effect);
+    overflow: hidden;
+    position: relative;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    animation: fadeInScale 0.5s ease-out forwards;
+    display: flex;
+    gap: 10px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
+    position: relative;
+}
+
+.user-status-info-footer
+{
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  position: absolute;
+  bottom: 20px;
+}
+.user-status-info-footer div
+{
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.user-default-card h3 
+{
+    color: rgb(107, 107, 107);
+}
+/* Tek kart olduğunda boyut sınırlaması */
+.users-container:has(.video-card:only-child) .video-card {
+    max-width: 90vw;
+    max-height: 80vh;
+}
+
+/* Video */
+.video-card video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.video-card.local-camera video {
+    transform: scaleX(-1);
+}
+
+/* Local video küçük önizleme */
+#local-video-container {
+    width: clamp(150px, 20vw, 280px);
+    position: absolute;
+    bottom: 110px;
+    right: 20px;
+    z-index: 100;
+    box-shadow: 0 5px 20px rgba(0,0,0,0.5);
+    border: 2px solid rgba(255, 255, 255, 0.3);
+}
+
+/* === TAM EKRAN === */
+body.fullscreen-active { overflow: hidden; }
+
+.video-card.fullscreen {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    border-radius: 0 !important;
+    z-index: 1000 !important;
+    aspect-ratio: auto !important;
+    background-color: #000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.video-card.fullscreen video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+body.fullscreen-active .users-container {
+    padding: 0 !important;
+    gap: 0 !important;
+}
+
+/* === Video aksiyon butonları === */
+.video-action-button {
+    position: absolute;
+    width: 40px;
+    height: 40px;
+    background: rgba(0,0,0,0.4);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    opacity: 0;
+}
+.video-card:hover .video-action-button { opacity: 1; }
+.video-action-button:hover { background: rgba(0,0,0,0.6); transform: scale(1.1); }
+.video-action-button svg { width: 20px; height: 20px; }
+
+.fullscreen-enter-btn { bottom: 10px; right: 10px; }
+.fullscreen-exit-btn { top: 10px; right: 10px; display: none; }
+.video-card.fullscreen .fullscreen-enter-btn { display: none; }
+.video-card.fullscreen .fullscreen-exit-btn { display: block; opacity: 1; }
+
+/* === Footer === */
+.call-footer-card-main
+{
+    display: flex;
+    gap: 10px;
+    padding-left: max(10px, env(safe-area-inset-left));
+    padding-right : max(10px, env(safe-area-inset-right));
+}
+.call-footer-card2 {
+    margin: 10px auto;
+    background: linear-gradient(45deg, rgba(255, 255, 255, 0.374), rgba(161, 174, 174, 0.374));
+    backdrop-filter: var(--blur-effect);
+    -webkit-backdrop-filter: var(--blur-effect);
+    border-radius: 99px;
+    padding: 10px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 12px;
+    z-index: 1001;
+    transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1), opacity 0.4s ease;
+}
+.call-footer-card {
+    margin: 10px auto;
+    width: 95%;
+    background: var(--surface-color);
+    backdrop-filter: var(--blur-effect);
+    -webkit-backdrop-filter: var(--blur-effect);
+    border-radius: 99px;
+    padding: 10px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 12px;
+    z-index: 1001;
+    transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1), opacity 0.4s ease;
+}
+
+body.fullscreen-active .call-footer-card {
+    transform: translate(-50%, 120px);
+    opacity: 0;
+    pointer-events: none;
+}
+body.fullscreen-active:has(.call-footer-card:hover) .call-footer-card {
+    transform: translate(-50%, 0);
+    opacity: 1;
+    pointer-events: auto;
+}
+
+/* === Butonlar === */
+.call-action-button {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(114, 112, 112, 0.15);
+    color: var(--icon-color);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+    transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
+    touch-action: manipulation; /* mobile tap delay removal */
+    position: relative;
+    font-size: 20px;
+}
+.call-action-button:active {
+    transform: scale(0.97);
+}
+.call-action-button:hover { background: rgba(255, 255, 255, 0.25); transform: scale(1.05); }
+.call-action-button svg { width: 24px; height: 24px; }
+.call-action-button .icon-off { display: none; }
+.call-action-button.muted, .call-action-button.off { background: rgba(255, 255, 255, 0.2); }
+.call-action-button.muted .icon-on, .call-action-button.off .icon-on { display: none; }
+.call-action-button.muted .icon-off, .call-action-button.off .icon-off { display: block; }
+.call-action-button.on { background: var(--primary-accent); }
+#end-call-btn { background: var(--danger-color); }
+
+/* Buton İkonları - SVG */
+#mic-toggle::before {
+    content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23333' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z'/%3E%3Cpath d='M19 10v2a7 7 0 0 1-14 0v-2'/%3E%3Cline x1='12' y1='19' x2='12' y2='23'/%3E%3Cline x1='8' y1='23' x2='16' y2='23'/%3E%3C/svg%3E");
+    display: block;
+    width: 24px;
+    height: 24px;
+}
+#mic-toggle.muted::before {
+    content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23ef4444' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z'/%3E%3Cpath d='M19 10v2a7 7 0 0 1-14 0v-2'/%3E%3Cline x1='12' y1='19' x2='12' y2='23'/%3E%3Cline x1='8' y1='23' x2='16' y2='23'/%3E%3Cline x1='1' y1='1' x2='23' y2='23'/%3E%3C/svg%3E");
+}
+
+#camera-toggle::before {
+    content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23333' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z'/%3E%3Ccircle cx='12' cy='13' r='4'/%3E%3C/svg%3E");
+    display: block;
+    width: 24px;
+    height: 24px;
+}
+#camera-toggle.off::before {
+    content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23ef4444' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z'/%3E%3Cline x1='1' y1='1' x2='23' y2='23'/%3E%3C/svg%3E");
+}
+
+#screen-share-toggle::before {
+    content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23333' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='3' width='20' height='14' rx='2' ry='2'/%3E%3Cline x1='8' y1='21' x2='16' y2='21'/%3E%3Cline x1='12' y1='17' x2='12' y2='21'/%3E%3C/svg%3E");
+    display: block;
+    width: 24px;
+    height: 24px;
+}
+
+#accept-call-btn::before {
+    content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='9,11 12,14 22,4'/%3E%3Cpath d='M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11'/%3E%3C/svg%3E");
+    display: block;
+    width: 24px;
+    height: 24px;
+}
+
+#reject-call-btn::before {
+    content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cline x1='18' y1='6' x2='6' y2='18'/%3E%3Cline x1='6' y1='6' x2='18' y2='18'/%3E%3C/svg%3E");
+    display: block;
+    width: 24px;
+    height: 24px;
+}
+
+#end-call-btn::before {
+    content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91'/%3E%3Cline x1='23' y1='1' x2='1' y2='23'/%3E%3C/svg%3E");
+    display: block;
+    width: 24px;
+    height: 24px;
+}
+
+#user-group-toggle::before {
+    content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23333' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='9' cy='7' r='4'/%3E%3Cpath d='M23 21v-2a4 4 0 0 0-3-3.87'/%3E%3Cpath d='M16 3.13a4 4 0 0 1 0 7.75'/%3E%3C/svg%3E");
+    display: block;
+    width: 24px;
+    height: 24px;
+}
+
+/* Focus visibility for keyboard users */
+:focus-visible {
+    outline: 2px solid rgba(255,255,255,0.7);
+    outline-offset: 2px;
+}
+
+
+
+/* --- Bilgilendirme Mesajı (Toast) --- */
+#toast-container {
+    position: fixed;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+}
+
+.toast {
+    padding: 12px 20px;
+    border-radius: 8px;
+    color: white;
+    font-weight: 500;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+    animation: slideDown 0.5s cubic-bezier(0.25, 0.8, 0.25, 1) forwards, fadeOut 0.5s 4.5s forwards;
+}
+
+.toast.success {
+    background-color: var(--success-color);
+}
+
+.toast.error {
+    background-color: var(--danger-color);
+}
+
+.toast.info {
+    background-color: #3498db;
+}
+
+
+.call-action-button.accept { background: var(--success-color); }
+ .call-action-button.reject { background: var(--danger-color); }
+
+/* === Responsive === */
+/* Mobile first (phones) */
+@media (max-width: 599px) {
+    .users-container { padding: 8px; gap: 8px; grid-template-columns: 1fr; }
+    .call-footer-card { width: 94%; margin: 8px auto; gap: 8px; }
+    .call-action-button { width: clamp(42px, 13vw, 52px); height: clamp(42px, 13vw, 52px); }
+    .side-panel { right: 8px; left: 8px; width: 0; }
+    .side-panel.open { width: auto; }
+}
+
+/* Tablets */
+@media (min-width: 600px) and (max-width: 1024px) {
+    .users-container { padding: 12px; gap: 12px; }
+    .call-footer-card { width: 92%; gap: 10px; }
+    .call-action-button { width: 56px; height: 56px; }
+}
+
+/* Extra small phones: stack footer to avoid overlap */
+@media (max-width: 420px) {
+    .call-footer-card {
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        padding: 8px;
+    }
+    /* Left group (timer) */
+    .call-footer-card > div:nth-child(1) {
+        order: 3;
+        margin-right: 0 !important;
+        padding-left: 0 !important;
+        font-size: 12px;
+        color: rgba(255,255,255,0.8);
+    }
+    /* Center control group */
+    .call-footer-card > div:nth-child(2) {
+        position: static !important;
+        left: auto !important;
+        transform: none !important;
+        order: 1;
+        margin: 0 auto;
+    }
+    /* Right group (accept/reject) */
+    .call-footer-card > div:nth-child(3) {
+        order: 2;
+        margin-left: 0 !important;
+        width: 100%;
+        display: flex;
+        justify-content: center;
+        gap: 8px;
+    }
+}
+
+@media (max-width: 360px) {
+    .call-action-button { width: 42px; height: 42px; }
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation: none !important;
+        transition: none !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+/* Animasyon */
+@keyframes fadeInScale {
+    from { transform: scale(0.9); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+}
+ /*Deneysel*/
+ .video-card.dragging {
+    opacity: 0.7;
+    transform: scale(1.05);
+    z-index: 9999;
+    position: absolute;
+    pointer-events: none;
+}
+.users-container.drag-over {
+    border: 2px dashed rgba(255,255,255,0.3);
+}
+
+/* === YENİ EKLENEN BÖLÜM: YEREL KAMERA ÖNİZLEMESİ === */
+.local-preview-container {
+    position: absolute;
+    bottom: 120px; /* Kontrol çubuğunun biraz üstünde */
+    right: 20px;
+    width: clamp(150px, 18vw, 250px); /* Boyutu ekran genişliğine göre ayarlar */
+    aspect-ratio: 16 / 9;
+    background-color: #222;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 8px 25px rgba(0,0,0,0.4);
+    border: 2px solid rgba(255, 255, 255, 0.2);
+    z-index: 500;
+    transition: all 0.3s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.local-preview-container video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1); /* Ayna efekti */
+}
+
+.local-preview-container .profile-placeholder {
+    width: 100%;
+    height: 100%;
+    display: none; /* Varsayılan olarak gizli */
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    color: #ccc;
+    font-size: 14px;
+}
+
+.local-preview-container .profile-placeholder .gradient-icon {
+    width: 60px;
+    height: 60px;
+    background: linear-gradient(135deg, #2e82cc, #1abc9c);
+    -webkit-mask: url('img/account.png') no-repeat center / contain;
+    mask: url('img/account.png') no-repeat center / contain;
+}
+
+/* Kamera kapalıyken bu sınıf eklenecek */
+.local-preview-container.camera-off video {
+    display: none;
+}
+
+.local-preview-container.camera-off .profile-placeholder {
+    display: flex;
+}
+/* ======================================================== */
+
+/* MEVCUT CSS DOSYANIZIN SONUNA EKLEYİN */
+
+/* Video kartının üzerine gelen isim etiketi için */
+.video-card .video-name-tag {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    background: rgba(0, 0, 0, 0.5);
+    color: white;
+    padding: 5px 10px;
+    border-top-right-radius: 8px;
+    font-size: 14px;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+.video-card:hover .video-name-tag {
+    opacity: 1;
+}
+
+/* Ekran paylaşımı kartını biraz daha belirgin hale getirelim */
+.video-card.screen-share-card {
+    border: 2px solid var(--primary-accent);
+}
+
+/* Tek bir video varken tam ekranı kaplasın */
+.users-container:has(.video-card:nth-child(1):last-child) .video-card {
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    border-radius: 0;
+}

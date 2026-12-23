@@ -1,0 +1,465 @@
+@font-face {
+  font-family: 'font';
+  src: url('font.ttf') format('truetype');
+  font-weight: normal;
+  font-style: normal;
+}
+   
+   :root {
+    --background-start: #1abc9c; 
+    --background-end: #2e82cc; 
+    --surface-color: rgba(255, 255, 255, 0.767);
+    --blur-effect: blur(25px); 
+    --primary-accent: #3a86ff; 
+    --text-color: #f0f0f0; 
+    --icon-color: #333232;
+    --danger-color: #ef4444; 
+    --success-color: #22c55e;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+    height: 100vh;
+    margin: 0;
+    overflow-x: hidden;
+    background-image: linear-gradient(135deg, var(--background-start), var(--background-end));
+    font-family: "font", Roboto, sans-serif;
+    color: var(--text-color);
+    display: flex;
+    flex-direction: column;
+}
+.gradient-icon {
+    width: 100px;
+    height: 100px;
+    background: linear-gradient(135deg, #2e82cc, #1abc9c); /* geçişli renk */
+    -webkit-mask: url('img/account.png') no-repeat center / contain;
+    mask: url('img/account.png') no-repeat center / contain;
+}
+
+
+/* === Kullanıcı Alanı === */
+.users-container {
+    flex: 1 1 auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 20px;
+    padding: 20px;
+    overflow-y: auto;
+    min-height: 0;
+    transition: filter 0.4s ease;
+}
+/* ======kullanıcı listesi =========*/
+/* ===== DÜZELTİLMİŞ SIDE PANEL ===== */
+.side-panel {
+  position: fixed;
+  top: 10px;           /* sayfanın üstünden 10px boşluk */
+  bottom: 80px;        /* call-footer’ın üstünde kalması için */
+  right: 10px;         /* sayfanın sağından 10px boşluk */
+  width: 0;            /* kapalıyken genişlik 0 */
+  background-color: var(--surface-color);
+  backdrop-filter: var(--blur-effect);
+  border-radius: 15px;
+  color: rgb(143, 143, 143);
+  overflow-x: hidden;
+  transition: 0.3s; /* yumuşak açılma */
+  padding-top: 60px;
+  z-index: 1000;
+}
+
+/* İçerik genişlediğinde scroll çıkması için */
+.side-panel.open {
+  width: 300px; /* örnek genişlik */
+  overflow-y: auto;
+}
+
+/* Footer çevresine margin */
+.call-footer-card, .call-footer-card2 {
+  margin: 10px; /* tüm etrafında 10px boşluk */
+}
+
+/* Panel içindeki buton */
+.side-panel button {
+  background: none;
+  border: none;
+  color: white;
+  font-size: 20px;
+  cursor: pointer;
+  position: absolute;
+  top: 10px;
+  right: 20px;
+}
+/*end*/
+/* Tek kart varsa ortala */
+.users-container:has(.video-card:only-child) {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 0;
+}
+
+/* === Video Kart === */
+.video-card {
+    aspect-ratio: 16 / 9;
+    border-radius: 16px;
+    background-color: #000;
+    overflow: hidden;
+    position: relative;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    animation: fadeInScale 0.5s ease-out forwards;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+.user-default-card {
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.767);
+    backdrop-filter: var(--blur-effect);
+    overflow: hidden;
+    position: relative;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    animation: fadeInScale 0.5s ease-out forwards;
+    display: flex;
+    gap: 10px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
+    position: relative;
+}
+
+.user-status-info-footer
+{
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  position: absolute;
+  bottom: 20px;
+}
+.user-status-info-footer div
+{
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.user-default-card h3 
+{
+    color: rgb(107, 107, 107);
+}
+/* Tek kart olduğunda boyut sınırlaması */
+.users-container:has(.video-card:only-child) .video-card {
+    max-width: 90vw;
+    max-height: 80vh;
+}
+
+/* Video */
+.video-card video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.video-card.local-camera video {
+    transform: scaleX(-1);
+}
+
+/* Local video küçük önizleme */
+#local-video-container {
+    width: clamp(150px, 20vw, 280px);
+    position: absolute;
+    bottom: 110px;
+    right: 20px;
+    z-index: 100;
+    box-shadow: 0 5px 20px rgba(0,0,0,0.5);
+    border: 2px solid rgba(255, 255, 255, 0.3);
+}
+
+/* === TAM EKRAN === */
+body.fullscreen-active { overflow: hidden; }
+
+.video-card.fullscreen {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    border-radius: 0 !important;
+    z-index: 1000 !important;
+    aspect-ratio: auto !important;
+    background-color: #000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.video-card.fullscreen video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+body.fullscreen-active .users-container {
+    padding: 0 !important;
+    gap: 0 !important;
+}
+
+/* === Video aksiyon butonları === */
+.video-action-button {
+    position: absolute;
+    width: 40px;
+    height: 40px;
+    background: rgba(0,0,0,0.4);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    opacity: 0;
+}
+.video-card:hover .video-action-button { opacity: 1; }
+.video-action-button:hover { background: rgba(0,0,0,0.6); transform: scale(1.1); }
+.video-action-button svg { width: 20px; height: 20px; }
+
+.fullscreen-enter-btn { bottom: 10px; right: 10px; }
+.fullscreen-exit-btn { top: 10px; right: 10px; display: none; }
+.video-card.fullscreen .fullscreen-enter-btn { display: none; }
+.video-card.fullscreen .fullscreen-exit-btn { display: block; opacity: 1; }
+
+/* === Footer === */
+.call-footer-card-main
+{
+    display: flex;
+    gap: 10px;
+    padding-left: 10px;
+    padding-right : 10px;
+}
+.call-footer-card2 {
+    margin: 10px auto;
+    background: linear-gradient(45deg, rgba(255, 255, 255, 0.374), rgba(161, 174, 174, 0.374));
+    backdrop-filter: var(--blur-effect);
+    -webkit-backdrop-filter: var(--blur-effect);
+    border-radius: 99px;
+    padding: 10px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 12px;
+    z-index: 1001;
+    transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1), opacity 0.4s ease;
+}
+.call-footer-card {
+    margin: 10px auto;
+    width: 95%;
+    background: var(--surface-color);
+    backdrop-filter: var(--blur-effect);
+    -webkit-backdrop-filter: var(--blur-effect);
+    border-radius: 99px;
+    padding: 10px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 12px;
+    z-index: 1001;
+    transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1), opacity 0.4s ease;
+}
+
+body.fullscreen-active .call-footer-card {
+    transform: translate(-50%, 120px);
+    opacity: 0;
+    pointer-events: none;
+}
+body.fullscreen-active:has(.call-footer-card:hover) .call-footer-card {
+    transform: translate(-50%, 0);
+    opacity: 1;
+    pointer-events: auto;
+}
+
+/* === Butonlar === */
+.call-action-button {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(114, 112, 112, 0.15);
+    color: var(--icon-color);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+    transition: all 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+.call-action-button:hover { background: rgba(255, 255, 255, 0.25); transform: scale(1.05); }
+.call-action-button svg { width: 24px; height: 24px; }
+.call-action-button .icon-off { display: none; }
+.call-action-button.muted, .call-action-button.off { background: rgba(255, 255, 255, 0.2); }
+.call-action-button.muted .icon-on, .call-action-button.off .icon-on { display: none; }
+.call-action-button.muted .icon-off, .call-action-button.off .icon-off { display: block; }
+.call-action-button.on { background: var(--primary-accent); }
+#end-call-button { background: var(--danger-color); }
+
+
+
+/* --- Bilgilendirme Mesajı (Toast) --- */
+#toast-container {
+    position: fixed;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+}
+
+.toast {
+    padding: 12px 20px;
+    border-radius: 8px;
+    color: white;
+    font-weight: 500;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+    animation: slideDown 0.5s cubic-bezier(0.25, 0.8, 0.25, 1) forwards, fadeOut 0.5s 4.5s forwards;
+}
+
+.toast.success {
+    background-color: var(--success-color);
+}
+
+.toast.error {
+    background-color: var(--danger-color);
+}
+
+.toast.info {
+    background-color: #3498db;
+}
+
+
+.call-action-button.accept { background: var(--success-color); }
+ .call-action-button.reject { background: var(--danger-color); }
+
+/* === Responsive === */
+@media (max-width: 768px) {
+    .users-container { padding: 10px; gap: 10px; }
+    #local-video-container { bottom: 90px; right: 10px; }
+    .call-footer-card { width: 90%; margin: 10px auto; gap: 8px; }
+    .call-action-button { width: 50px; height: 50px; }
+}
+
+/* Animasyon */
+@keyframes fadeInScale {
+    from { transform: scale(0.9); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+}
+ /*Deneysel*/
+ .video-card.dragging {
+    opacity: 0.7;
+    transform: scale(1.05);
+    z-index: 9999;
+    position: absolute;
+    pointer-events: none;
+}
+.users-container.drag-over {
+    border: 2px dashed rgba(255,255,255,0.3);
+}
+
+/* === YENİ EKLENEN BÖLÜM: YEREL KAMERA ÖNİZLEMESİ === */
+.local-preview-container {
+    position: absolute;
+    bottom: 120px; /* Kontrol çubuğunun biraz üstünde */
+    right: 20px;
+    width: clamp(150px, 18vw, 250px); /* Boyutu ekran genişliğine göre ayarlar */
+    aspect-ratio: 16 / 9;
+    background-color: #222;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 8px 25px rgba(0,0,0,0.4);
+    border: 2px solid rgba(255, 255, 255, 0.2);
+    z-index: 500;
+    transition: all 0.3s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.local-preview-container video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1); /* Ayna efekti */
+}
+
+.local-preview-container .profile-placeholder {
+    width: 100%;
+    height: 100%;
+    display: none; /* Varsayılan olarak gizli */
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    color: #ccc;
+    font-size: 14px;
+}
+
+.local-preview-container .profile-placeholder .gradient-icon {
+    width: 60px;
+    height: 60px;
+    background: linear-gradient(135deg, #2e82cc, #1abc9c);
+    -webkit-mask: url('img/account.png') no-repeat center / contain;
+    mask: url('img/account.png') no-repeat center / contain;
+}
+
+/* Kamera kapalıyken bu sınıf eklenecek */
+.local-preview-container.camera-off video {
+    display: none;
+}
+
+.local-preview-container.camera-off .profile-placeholder {
+    display: flex;
+}
+/* ======================================================== */
+
+/* MEVCUT CSS DOSYANIZIN SONUNA EKLEYİN */
+
+/* Video kartının üzerine gelen isim etiketi için */
+.video-card .video-name-tag {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    background: rgba(0, 0, 0, 0.5);
+    color: white;
+    padding: 5px 10px;
+    border-top-right-radius: 8px;
+    font-size: 14px;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+.video-card:hover .video-name-tag {
+    opacity: 1;
+}
+
+/* Ekran paylaşımı kartını biraz daha belirgin hale getirelim */
+.video-card.screen-share-card {
+    border: 2px solid var(--primary-accent);
+}
+
+/* Tek bir video varken tam ekranı kaplasın */
+.users-container:has(.video-card:nth-child(1):last-child) .video-card {
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    border-radius: 0;
+}

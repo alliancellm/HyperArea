@@ -1,0 +1,36 @@
+# Local backups & archives
+_archive/
+*.rar
+*.zip
+*.7z
+
+# .NET / Visual Studio
+bin/
+obj/
+packages/
+*.user
+*.suo
+*.cache
+*.pfx
+.vs/
+
+# Node.js
+node_modules/
+.env
+npm-debug.log*
+
+# Android / Gradle
+.gradle/
+build/
+local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

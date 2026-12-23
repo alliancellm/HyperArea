@@ -1,0 +1,34 @@
+<resources>
+    <string name="app_name">Hyper Area</string>
+    
+    <!-- Navigation -->
+    <string name="menu_home">Home</string>
+    <string name="menu_chat">Chat</string>
+    <string name="menu_call">Call</string>
+    <string name="menu_settings">Settings</string>
+    
+    <!-- Navigation Header -->
+    <string name="nav_header_title">HyperArea</string>
+    <string name="nav_header_subtitle">Modern Communication</string>
+    <string name="nav_header_desc">Navigation header</string>
+    
+    <!-- Fragment Titles -->
+    <string name="title_home">Home</string>
+    <string name="title_chat">Chat</string>
+    <string name="title_call">Call</string>
+    
+    <!-- Actions -->
+    <string name="action_new_chat">New Chat</string>
+    <string name="action_new_call">New Call</string>
+    <string name="action_settings">Settings</string>
+    
+    <!-- Messages -->
+    <string name="msg_loading">Loading...</string>
+    <string name="msg_error">An error occurred</string>
+    <string name="msg_no_connection">No internet connection</string>
+    
+    <!-- Permissions -->
+    <string name="permission_notification">Notification permission is required for receiving messages</string>
+    <string name="permission_camera">Camera permission is required for video calls</string>
+    <string name="permission_microphone">Microphone permission is required for calls</string>
+</resources>

@@ -1,0 +1,1 @@
+Şu özellik eklenecek : eğer bir taraf online ve diğer taraf offline, online taraf offline tarafa mesaj gönderdi ve gönderilemedi tekrar dene var. eğer offline kullanıcı online olursa otomatik o mesajlar gönderilecek.

@@ -1,0 +1,403 @@
+/* Genel stil sıfırlama ve font ayarları */
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: 'Poppins', sans-serif;
+    background: linear-gradient(135deg, #1abc9c, #2e82cc);
+    color: #1f2937;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    justify-content: center;
+    align-items: center;
+}
+
+.main-container {
+    width: 100%;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 0 20px rgba(0, 0, 0, 0.1);
+}
+
+.tabs-header-container {
+    display: flex;
+    backdrop-filter: blur(25px);
+    align-items: center;
+    padding: 0.5rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.574);
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.08);
+    position: relative;
+    z-index: 10;
+}
+
+.tabs-wrapper {
+    display: flex;
+    align-items: center;
+    flex-grow: 1; /* Take available space */
+    position: relative;
+    overflow: hidden;
+}
+
+#tabs-container {
+    display: flex;
+    overflow-x: auto;
+    gap: 0.5rem;
+    flex-grow: 1;
+    scroll-behavior: smooth;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    padding: 0.25rem;
+    position: relative;
+}
+
+#tabs-container::-webkit-scrollbar {
+    display: none;
+}
+
+.scroll-button {
+    background: rgba(248, 250, 252, 0.912);
+    border: none;
+    cursor: pointer;
+    padding: 5px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 15;
+    color: #94a3b8;
+    transition: all 0.2s;
+    flex-shrink: 0;
+}
+
+.scroll-button:hover {
+    color: #1f2937;
+    background-color: #e2e8f0;
+}
+
+.scroll-button.hidden {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.tab {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.5), rgba(226, 232, 240, 0.5));
+    backdrop-filter: blur(25px);
+    padding: 0.75rem 2.5rem 0.75rem 1rem;
+    border-radius: 0.75rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    min-width: 60px;
+    max-width: 250px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: transform 0.2s ease, background 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: #475569;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    border-bottom: 1px solid #e2e8f0;
+    position: relative;
+}
+
+.tab:hover {
+    background: #e2e8f0;
+    color: #1e293b;
+}
+
+.tab.active {
+    background: #ffffff;
+    color: #06b6d4;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+    border-bottom-color: #ffffff;
+    z-index: 1;
+}
+
+/* Animasyonlar */
+.anim-enter {
+    opacity: 0;
+    transform: scale(0.8);
+}
+.anim-enter-active {
+    opacity: 1;
+    transform: scale(1);
+}
+.anim-exit {
+    opacity: 1;
+    transform: scale(1);
+}
+.anim-exit-active {
+    opacity: 0;
+    transform: scale(0.8);
+    transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+
+/* Sürükleme Stilleri */
+.tab.dragging {
+    position: fixed;
+    cursor: grabbing;
+    z-index: 1000;
+    opacity: 0.8;
+    box-shadow: 0 8px 15px rgba(0, 0, 0, 0.15);
+    transition: none; /* Sürüklenirken animasyon olmasın */
+    pointer-events: none;
+}
+
+.tab.drag-over {
+    transform: scale(1.05);
+}
+
+.tab-placeholder {
+    background: #cbd5e1;
+    border: 2px dashed #94a3b8;
+    border-radius: 0.75rem;
+    flex-shrink: 0;
+    box-sizing: border-box;
+}
+
+.tab-icon {
+    margin-right: 0.5rem;
+    color: #94a3b8;
+    flex-shrink: 0;
+}
+
+.tab-text {
+    flex-grow: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    user-select: none;
+}
+
+.tooltip {
+    position: fixed;
+    padding: 0.25rem 0.5rem;
+    background: #333;
+    color: white;
+    border-radius: 0.25rem;
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+    pointer-events: none;
+    z-index: 9999;
+    font-size: 0.8rem;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+}
+
+.close-button {
+    background: none;
+    border: none;
+    font-size: 1rem;
+    color: inherit;
+    cursor: pointer;
+    position: absolute;
+    right: 0.5rem;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 1.5rem;
+    height: 1.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    flex-shrink: 0;
+    opacity: 0.6;
+    transition: opacity 0.2s, color 0.2s, background-color 0.2s;
+}
+
+.tab:hover .close-button {
+    opacity: 1;
+}
+
+.close-button:hover {
+    color: #ef4444;
+    background-color: rgba(0,0,0,0.1);
+}
+
+#add-tab-button {
+    margin-left: 0.5rem;
+    width: 2.5rem;
+    height: 2.5rem;
+    border: none;
+    border-radius: 50%;
+    background: #06b6d4;
+    color: white;
+    font-size: 1.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.2s ease, transform 0.2s ease;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+    flex-shrink: 0;
+    z-index: 20;
+}
+
+#add-tab-button:hover {
+    background: #0ea5e9;
+    transform: scale(1.1);
+}
+
+#content-container {
+    flex-grow: 1;
+    padding: 1.5rem;
+    background: #ffffff;
+    overflow-y: auto;
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.05);
+    position: relative;
+}
+
+.tab-content {
+    display: none;
+    animation: fadeIn 0.3s ease;
+}
+
+.tab-content.active {
+    display: block;
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+#default-screen {
+    text-align: center;
+    padding: 2rem;
+    color: #475569;
+}
+
+#default-screen h1 {
+    font-size: 2.5rem;
+    font-weight: 600;
+    color: #1e293b;
+}
+
+#default-screen p {
+    margin-top: 0.75rem;
+}
+
+/* Genel stil sıfırlama ve font ayarları */
+* {
+    box-sizing: border-box;
+}
+
+html, body {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+}
+
+body {
+    font-family: 'Poppins', sans-serif;
+    background: #f0f4f8;
+    color: #1f2937;
+}
+
+.main-container {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+}
+
+.tabs-header-container {
+    display: flex;
+    backdrop-filter: blur(25px);
+    align-items: center;
+    padding: 0.5rem;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+    background: rgba(255, 255, 255, 0.7);
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.08);
+    position: relative;
+    z-index: 10;
+    flex-shrink: 0;
+}
+
+.tabs-wrapper {
+    display: flex;
+    align-items: center;
+    flex-grow: 1;
+    position: relative;
+    overflow: hidden;
+}
+
+#tabs-container {
+    display: flex;
+    overflow-x: auto;
+    gap: 0.5rem;
+    flex-grow: 1;
+    scroll-behavior: smooth;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    padding: 0.25rem;
+    position: relative;
+}
+
+#tabs-container::-webkit-scrollbar {
+    display: none;
+}
+
+/* Scroll Butonları ve Sekmeler için stiller öncekiyle aynı kalabilir... */
+.scroll-button { background: rgba(248, 250, 252, 0.912); border: none; cursor: pointer; padding: 5px; border-radius: 50%; display: flex; align-items: center; justify-content: center; z-index: 15; color: #94a3b8; transition: all 0.2s; flex-shrink: 0; }
+.scroll-button:hover { color: #1f2937; background-color: #e2e8f0; }
+.scroll-button.hidden { opacity: 0; pointer-events: none; }
+.tab { background: #e2e8f0; padding: 0.75rem 2.5rem 0.75rem 1rem; border-radius: 0.75rem; cursor: pointer; display: flex; align-items: center; flex-shrink: 0; max-width: 250px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: all 0.2s ease; font-size: 0.9rem; color: #475569; position: relative; border: 1px solid #d1d5db; }
+.tab:hover { background: #d1d5db; }
+.tab.active { background: #ffffff; color: #06b6d4; border-color: #ffffff; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1); }
+.tab-icon, .close-button, #add-tab-button /* ... stiller aynı ... */ { flex-shrink: 0; }
+.close-button { background: none; border: none; cursor: pointer; position: absolute; right: 0.5rem; top: 50%; transform: translateY(-50%); width: 1.5rem; height: 1.5rem; display: flex; align-items: center; justify-content: center; border-radius: 50%; opacity: 0.6; transition: all 0.2s; }
+.tab:hover .close-button { opacity: 1; }
+.close-button:hover { color: #ef4444; background-color: rgba(0,0,0,0.1); }
+#add-tab-button { margin-left: 0.5rem; width: 2.5rem; height: 2.5rem; border: none; border-radius: 50%; background: #06b6d4; color: white; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s ease; }
+#add-tab-button:hover { background: #0ea5e9; transform: scale(1.1); }
+.tooltip { position: fixed; padding: 0.25rem 0.5rem; background: #333; color: white; border-radius: 0.25rem; white-space: nowrap; opacity: 0; transition: opacity 0.2s ease; pointer-events: none; z-index: 9999; }
+/* ...diğer küçük stiller... */
+
+
+/* YERLEŞİM DÜZELTMESİ */
+#content-container {
+    flex-grow: 1; /* Mevcut tüm dikey alanı kapla */
+    overflow-y: auto; /* İçerik taşarsa scroll çıksın */
+    position: relative; /* İçerideki eklentilerin konumlanması için */
+    display: flex;
+}
+
+.tab-content {
+    display: none;
+    flex-grow: 1; /* Aktif olduğunda content-container'ı doldur */
+    animation: fadeIn 0.3s ease;
+}
+/* YERLEŞİM DÜZELTMESİ SONU */
+
+.tab-content.active {
+    display: flex; /* Düzeltme: block yerine flex */
+    flex-direction: column;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; } to { opacity: 1; }
+}
+
+#default-screen {
+    text-align: center;
+    padding: 2rem;
+    color: #475569;
+    justify-content: center;
+    align-items: center;
+}

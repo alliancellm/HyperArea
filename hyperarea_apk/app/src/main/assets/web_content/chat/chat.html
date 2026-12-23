@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="tr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Chat</title>
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#1abc9c">
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1abc9c">
+    <link rel="stylesheet" href="chat.css">
+</head>
+
+<body>
+    <div id="toast-container"></div>
+
+    <!-- Chat Header -->
+    <header class="chat-header">
+        <div class="header-left">
+            <button id="back-btn" class="header-btn" aria-label="Geri">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M19 12H5M12 19l-7-7 7-7"/>
+                </svg>
+            </button>
+            <div class="user-info">
+                <div class="user-avatar">
+                    <img id="user-avatar-img" src="img/account.png" alt="Avatar">
+                    <div id="online-status" class="online-indicator"></div>
+                </div>
+                <div class="user-details">
+                    <h3 id="user-name">Kullanıcı Adı</h3>
+                    <p id="user-status">Çevrimiçi</p>
+                </div>
+            </div>
+        </div>
+        <div class="header-right">
+            <button id="call-btn" class="header-btn" aria-label="Ara">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+                </svg>
+            </button>
+            <button id="video-call-btn" class="header-btn" aria-label="Video Ara">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M23 7l-7 5 7 5V7z"/>
+                    <rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
+                </svg>
+            </button>
+            <button id="more-btn" class="header-btn" aria-label="Daha Fazla">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="1"/>
+                    <circle cx="19" cy="12" r="1"/>
+                    <circle cx="5" cy="12" r="1"/>
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- Chat Messages Container -->
+    <main class="chat-container">
+        <div id="messages-container" class="messages-container">
+            <!-- Messages will be dynamically added here -->
+        </div>
+        
+        <!-- Typing Indicator -->
+        <div id="typing-indicator" class="typing-indicator" style="display: none;">
+            <div class="typing-dots">
+                <span></span>
+                <span></span>
+                <span></span>
+            </div>
+            <p id="typing-text">yazıyor...</p>
+        </div>
+    </main>
+
+    <!-- Chat Input -->
+    <footer class="chat-footer">
+        <div class="input-container">
+            <button id="attach-btn" class="input-btn" aria-label="Dosya Ekle">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66L9.64 16.2a2 2 0 0 1-2.83-2.83l8.49-8.49"/>
+                </svg>
+            </button>
+            <div class="message-input-wrapper">
+                <textarea id="message-input" placeholder="Mesaj yazın..." rows="1" maxlength="1000"></textarea>
+                <button id="emoji-btn" class="input-btn" aria-label="Emoji">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="10"/>
+                        <path d="M8 14s1.5 2 4 2 4-2 4-2"/>
+                        <line x1="9" y1="9" x2="9.01" y2="9"/>
+                        <line x1="15" y1="9" x2="15.01" y2="9"/>
+                    </svg>
+                </button>
+            </div>
+            <button id="send-btn" class="send-btn" aria-label="Gönder">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <line x1="22" y1="2" x2="11" y2="13"/>
+                    <polygon points="22,2 15,22 11,13 2,9 22,2"/>
+                </svg>
+            </button>
+        </div>
+    </footer>
+
+    <!-- More Options Menu -->
+    <div id="more-menu" class="more-menu" style="display: none;">
+        <div class="menu-item" id="view-profile">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                <circle cx="12" cy="7" r="4"/>
+            </svg>
+            <span>Profili Görüntüle</span>
+        </div>
+        <div class="menu-item" id="block-user">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                <line x1="9" y1="9" x2="15" y2="15"/>
+                <line x1="15" y1="9" x2="9" y2="15"/>
+            </svg>
+            <span>Engelle</span>
+        </div>
+        <div class="menu-item" id="report-user">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/>
+                <line x1="4" y1="22" x2="4" y2="15"/>
+            </svg>
+            <span>Şikayet Et</span>
+        </div>
+        <div class="menu-item" id="clear-chat">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="3,6 5,6 21,6"/>
+                <path d="M19,6v14a2,2,0,0,1-2,2H7a2,2,0,0,1-2-2V6m3,0V4a2,2,0,0,1,2-2h4a2,2,0,0,1,2,2V6"/>
+            </svg>
+            <span>Sohbeti Temizle</span>
+        </div>
+    </div>
+
+    <!-- Loading Overlay -->
+    <div id="loading-overlay" class="loading-overlay" style="display: none;">
+        <div class="loading-spinner"></div>
+        <p>Yükleniyor...</p>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="toast-container"></div>
+
+    <script src="../logger.js"></script>
+    <script src="chat.js"></script>
+
+</body>
+
+</html>

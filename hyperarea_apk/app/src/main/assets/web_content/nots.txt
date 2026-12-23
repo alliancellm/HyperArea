@@ -1,0 +1,39 @@
+## Nasıl Çalışacak? (İş Akışı)
+
+    Arama Başlatma (Senin WebUI'n):
+
+        Kullanıcı (Arayan), arama butonuna tıklar.
+
+        JavaScript, bir RTCPeerConnection oluşturur ve bir offer yaratır.
+
+        JS, bridge.sendWebRtcSignal('call-user', JSON.stringify({ targetUserId: '...', offer: ... }), callback) fonksiyonunu çağırır.
+
+        JsBridge bu isteği alır ve SocketManager aracılığıyla sunucuya call-user olayını gönderir.
+
+    Arama Gelmesi (Diğer Kullanıcı):
+
+        Sunucu, call-user olayını alır ve incoming-call olarak hedef kullanıcıya (Aranan) iletir.
+
+        Android cihazında SocketManager bu olayı yakalar ve ACTION_INCOMING_CALL olarak yayınlar.
+
+        MainActivity bu yayını yakalar ve webView.evaluateJavascript("window.onIncomingCall(...)"); komutunu çalıştırır.
+
+        Senin WebUI'n, window.onIncomingCall fonksiyonu ile gelen aramayı ekranda gösterir (Accept/Reject butonlarıyla birlikte).
+
+    Aramayı Cevaplama:
+
+        Aranan kişi "Accept" butonuna basar.
+
+        JS, gelen offer'ı kullanarak bir answer yaratır.
+
+        JS, bridge.sendWebRtcSignal('answer-made', JSON.stringify({ targetUserId: '...', answer: ... }), callback) fonksiyonunu çağırır.
+
+        Bu sinyal sunucu üzerinden Arayan'a call-accepted olarak iletilir. Arayan'ın JS'i bu answer'ı alır ve Peer-to-Peer bağlantı kurulur.
+
+    ICE Candidate Değişimi:
+
+        Bağlantı kurulurken her iki tarafın JS'i de onicecandidate olayları tetiklendikçe bridge.sendWebRtcSignal('ice-candidate', JSON.stringify({ targetUserId: '...', candidate: ... }), callback) çağrısı yapar.
+
+        Sunucu ve native katman bu adayları diğer tarafa şeffaf bir şekilde iletir.
+
+Bu yapı ile WebRTC sinyalleşmesini sağlam bir temele oturtmuş oluyoruz. WebUI tarafını bu yeni window fonksiyonlarına ve bridge metoduna bağladıktan sonra test edip ilerleyebiliriz!

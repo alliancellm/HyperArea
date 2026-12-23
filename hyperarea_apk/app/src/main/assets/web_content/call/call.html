@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="tr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Görüntülü Görüşme</title>
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#1abc9c">
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1abc9c">
+    <link rel="stylesheet" href="call.css">
+</head>
+
+<body>
+    <div id="toast-container"></div>
+ 
+    <div class="users-container call-container" id="users-container">
+
+        <div class="user-default-card" id="call-status-info">
+            <div class="gradient-icon" id="caller-avatar">
+                <img src="img/account.png" alt="Avatar" style="width: 100%; height: 100%; object-fit: cover; border-radius: 50%;">
+            </div>
+            <h3 id="caller-name-txt">username</h3>
+            <p style="color: gray;" id="caller-state-txt">state</p>
+            <div class="user-status-info-footer" id="call-ended-screen" style="display: none;">
+                <div><button class="call-action-button reject" aria-label="Tekrar Ara"></button> <p style="color: gray;">Tekrar Ara</p></div>
+                <div><button class="call-action-button accept" aria-label="Kapat"></button> <p style="color: gray;">Kapat</p></div>
+                <div><button class="call-action-button reject" aria-label="Mesaj Yaz"></button> <p style="color: gray;">Mesaj Yaz</p></div>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="call-footer-card-main" id="call-footer-main">
+
+        <div class="call-footer-card" style="justify-content: space-between; align-items: center; position: relative;">
+            <div style="display: flex; gap:5px; margin-right: auto; padding-left: 5px; color: gray;">
+                <span id="call-timer">00:00:00</span>
+            </div>
+
+            <div style="display: flex; gap:5px; position: absolute; left: 50%; transform: translateX(-50%);">
+                <button id="mic-toggle" class="call-action-button" title="Mikrofon" aria-label="Mikrofon" aria-pressed="true"></button>
+                <button id="camera-toggle" class="call-action-button" title="Kamera" aria-label="Kamera" aria-pressed="true"></button>
+                <button id="screen-share-toggle" class="call-action-button" title="Ekran Paylaş" aria-label="Ekran Paylaş" aria-pressed="false"></button>
+            </div>
+
+            <div style="display: flex; gap:5px; margin-left: auto;">
+                <button id="accept-call-btn" class="call-action-button accept" title="Kabul Et" aria-label="Kabul Et"></button>
+                <button id="reject-call-btn" class="call-action-button reject" title="Reddet" aria-label="Reddet"></button>
+                <button id="end-call-btn" class="call-action-button reject" title="Aramayı Sonlandır" aria-label="Aramayı Sonlandır" style="display: none;"></button>
+            </div>
+        </div>
+
+        <div class="call-footer-card2" id="user-group-card">
+            <button id="user-group-toggle" class="call-action-button" title="Aramada Olan Kullanıcılar" aria-label="Aramadaki Kullanıcılar" aria-expanded="false" aria-controls="sidePanel"></button>
+        </div>
+    </div>
+
+    <!-- Yan Panel: Aramadaki Kullanıcılar -->
+    <aside id="sidePanel" class="side-panel" aria-hidden="true" role="dialog" aria-label="Aramadaki Kullanıcılar">
+        <button id="closeBtn" aria-label="Kapat">×</button>
+        <div class="side-panel-content">
+            <ul id="in-call-users" class="user-list" role="list"></ul>
+        </div>
+    </aside>
+    <div id="panelBackdrop" class="side-panel-backdrop" aria-hidden="true"></div>
+
+    <!-- Video elementleri -->
+    <div id="video-container" class="video-container">
+        <!-- Remote video (karşı taraf) -->
+        <video id="remote-video" autoplay playsinline class="remote-video"></video>
+        
+        <!-- Local video (kendi kameramız) -->
+        <div id="local-preview-container" class="local-preview-container">
+            <video id="local-preview-video" muted autoplay playsinline class="local-video"></video>
+            <div id="local-preview-profile" class="profile-placeholder">
+                <div class="gradient-icon">
+                    <img src="img/account.png" alt="Local Avatar" style="width: 100%; height: 100%; object-fit: cover; border-radius: 50%;">
+                </div>
+                <span>Kamera Kapalı</span>
+            </div>
+        </div>
+    </div>
+
+    <script src="../logger.js"></script>
+    <script src="call.js"></script>
+    
+
+</body>
+
+</html>

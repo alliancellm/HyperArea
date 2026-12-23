@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hyper Remote Explorer</title>
+    <link rel="stylesheet" href="exp.css">
+</head>
+<body>
+    <div class="exp-plugin">
+    <div class="modal-overlay" id="propertiesOverlay">
+        <div class="properties-modal" id="propertiesModal">
+            <div class="modal-header">
+                <h3 id="modalFileName">Dosya Özellikleri</h3>
+                <button class="modal-close-btn" id="modalCloseBtn">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="modal-file-icon">
+                    <img id="modalFileIconImg" src="img/default.png" alt="Dosya İkonu">
+                    <span id="modalFileDisplayName">dosya_adi.txt</span>
+                </div>
+                <div class="modal-details-list">
+                    <div class="modal-detail-item"><span>Dosya Türü:</span><span id="modalFileType"></span></div>
+                    <div class="modal-detail-item"><span>Konum:</span><span id="modalFileLocation"></span></div>
+                    <div class="modal-detail-item"><span>Boyut:</span><span id="modalFileSize"></span></div>
+                    <div class="modal-detail-item"><span>Oluşturma:</span><span id="modalFileCreationTime"></span></div>
+                    <div class="modal-detail-item"><span>Son Değiştirme:</span><span id="modalFileLastWriteTime"></span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="container">
+        <aside id="sidebar" class="sidebar">
+            <div class="sidebar-header">
+                <div class="sidebar-logo">
+                    <h3 class="sidebar-title">Uzak Dosya Gezgini</h3>
+                </div>
+                <button id="toggle-sidebar-btn" class="toggle-sidebar-btn">
+                    <img src="img/left-arrow.png" alt="Toggle Sidebar">
+                </button>
+            </div>
+            <div class="sidebar-content">
+                <div class="profile-container">
+                    <img src="img/account.png" alt="Avatar" class="profile-avatar">
+                    <h2 class="profile-username" id="profile-username">Kullanıcı</h2>
+                    <div class="profile-details">
+                        <h4>Detaylar</h4>
+                        <div class="detail-item"><span>UID</span><span id="profile-uid"></span></div>
+                        <div class="detail-item"><span>IP Adresi</span><span id="profile-ip"></span></div>
+                       
+                    </div>
+                </div>
+                <div class="disk-info-container">
+                    <h4>Diskler</h4>
+                    <div class="disk-list"></div>
+                </div>
+            </div>
+        </aside>
+
+        <div class="main-content" id="main">
+            <header class="toolbar">
+                <img src="img/arrow_back.png" id="backPath" alt="Geri">
+                <img src="img/arrow_foward.png" id="forwardPath" alt="İleri">
+                <img src="img/refresh.png" id="refreshPath" alt="Yenile">
+                <input type="text" id="pathInput" placeholder="C:/Klasör/AltKlasör">
+                <img src="img/arrow.png" id="gotoPath" alt="Git">
+            </header>
+            
+            <main class="explorer-main-view">
+                <section class="explorer-view" id="explorerView">
+                    <div id="explorerContent" style="position: relative;"></div> 
+                </section>
+                <div class="explorer-message" id="emptyFolderMessage" style="display: none;">
+                    <h3>Bu klasör boş.</h3>
+                </div>
+                <div class="explorer-message" id="accessDeniedMessage" style="display: none;">
+                    <h3>Bu klasöre erişim izni yok.</h3>
+                </div>
+            </main>
+        </div>
+
+        <aside class="context-menu" id="contextMenu">
+            <button id="downloadBtn">İndir</button>
+            <button id="secureDownloadBtn">Güvenli İndir</button>
+            <button id="propItemBtn">Özellikler</button> 
+        </aside>
+    </div>
+</div>
+</body>
+</html>
