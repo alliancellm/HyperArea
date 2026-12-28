@@ -45,7 +45,7 @@ HyperArea/
 ```bash
 cd apps/desktop
 python3 -m venv --system-site-packages .venv
-.venv/bin/pip install cryptography git+https://github.com/SIRIUS-B1T3/spectra.git@v0.6.0
+.venv/bin/pip install cryptography git+https://github.com/SIRIUS-B1T3/spectra.git@v0.6.3
 ./run_dev.sh
 ```
 
