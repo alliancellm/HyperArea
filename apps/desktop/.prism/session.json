@@ -1,0 +1,17 @@
+{
+  "protocol": 1,
+  "host": "127.0.0.1",
+  "port": 36219,
+  "token": "HaKOrQE0dIsITe4r3rcQxz5-",
+  "pid": 187767,
+  "started": 1798494149.8704214,
+  "session": "20261229-004229-187767",
+  "app": {
+    "name": "HyperArea",
+    "id": "com.nicemenclub.hyperarea",
+    "version": "1.0.0",
+    "mode": "dev",
+    "pid": 187767,
+    "root": "/mnt/ssd/projects/media_desktop/HyperArea/apps/desktop"
+  }
+}

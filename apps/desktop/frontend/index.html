@@ -6,8 +6,21 @@
     <title>Hyper Area</title>
     <link rel="stylesheet" href="main.css">
     <style>
+        html[data-fw-transparent] {
+            background: transparent !important;
+        }
         body {
             flex-direction: column !important;
+        }
+        html[data-fw-transparent] body {
+            border-radius: 12px;
+            overflow: hidden;
+            border: 1px solid rgba(128, 128, 128, 0.28);
+            box-sizing: border-box;
+        }
+        html[data-fw-maximized] body {
+            border-radius: 0 !important;
+            border: none !important;
         }
         #hyper-titlebar {
             width: 100%;

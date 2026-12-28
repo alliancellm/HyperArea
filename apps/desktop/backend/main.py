@@ -16,6 +16,7 @@ from spectra import App
 from config import AppSettings, get_data_dir
 from discovery import DeviceInfo, DeviceRegistry, DiscoveryManager
 from file_transfer import FileTransferServer, PendingRequestManager, send_files_to_peer
+from media_devices import get_native_media_devices
 from messaging import TcpMessageServer, send_tcp_message
 from network import get_active_network_interfaces
 from signal_crypto import SignalProtocolEngine
@@ -351,6 +352,10 @@ class HyperAreaBackend:
             self._send_network_interfaces()
             self.call_js("loadPersonalInfo", self.settings.username, self.settings.about, self.settings.uid)
             self.call_js("onDeviceListReceived", self.registry.all_ui())
+            threading.Thread(
+                target=lambda: self.call_js("loadNativeMediaDevices", get_native_media_devices()),
+                daemon=True,
+            ).start()
             return {"ok": True}
 
         if command == "sendMsg":

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import pty
+import re
 import select
 import shutil
 import socket
@@ -17,6 +18,12 @@ from config import NetworkConfig
 from signal_crypto import SignalProtocolEngine
 
 MAX_FRAME_BYTES = 4 * 1024 * 1024
+_ANSI_RE = re.compile(r"\x1b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[()][A-Z0-9]|[=>78c])")
+
+
+def _clean_terminal_text(text: str) -> str:
+    cleaned = _ANSI_RE.sub("", text)
+    return cleaned.replace("\r\n", "\n").replace("\r", "")
 
 
 def _recv_exact(sock: socket.socket, n: int) -> bytes:
@@ -139,14 +146,22 @@ class RemotePtyManager:
             if peer_uid in self._sessions:
                 return
             master_fd, slave_fd = pty.openpty()
-            shell = os.environ.get("SHELL", "/bin/bash")
+            bash_path = "/bin/bash" if os.path.exists("/bin/bash") else "/bin/sh"
+            cmd = [bash_path, "--norc", "--noprofile", "-i"] if bash_path.endswith("bash") else [bash_path, "-i"]
+            env = {
+                **os.environ,
+                "TERM": "dumb",
+                "PS1": r"\u@\h:\w\$ ",
+                "NO_COLOR": "1",
+                "CLICOLOR": "0",
+            }
             proc = subprocess.Popen(
-                [shell, "-i"],
+                cmd,
                 stdin=slave_fd,
                 stdout=slave_fd,
                 stderr=slave_fd,
                 close_fds=True,
-                env={**os.environ, "TERM": "xterm-256color"},
+                env=env,
             )
             os.close(slave_fd)
             stop_ev = threading.Event()
@@ -196,7 +211,9 @@ class RemotePtyManager:
                 chunk = os.read(master_fd, 4096)
                 if not chunk:
                     break
-                self._on_output(peer_uid, chunk.decode("utf-8", errors="replace"))
+                text = _clean_terminal_text(chunk.decode("utf-8", errors="replace"))
+                if text:
+                    self._on_output(peer_uid, text)
             except OSError:
                 break
         self.close_session(peer_uid)

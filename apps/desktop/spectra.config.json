@@ -9,7 +9,8 @@
     "title": "HyperArea",
     "width": 1180,
     "height": 760,
-    "decorations": false
+    "decorations": false,
+    "transparent": true
   },
   "tray": {
     "enabled": true,

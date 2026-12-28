@@ -8,6 +8,32 @@
   const sp = window.__spectra__;
   if (!sp) return;
 
+  // Populate native Linux camera / mic / speaker dropdowns in Settings
+  window.loadNativeMediaDevices = function (devices) {
+    if (!devices) return;
+    const fill = (selectId, list, emptyText) => {
+      const sel = document.getElementById(selectId);
+      if (!sel) return;
+      sel.innerHTML = "";
+      if (!Array.isArray(list) || list.length === 0) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = emptyText;
+        sel.appendChild(opt);
+        return;
+      }
+      list.forEach((d) => {
+        const opt = document.createElement("option");
+        opt.value = d.deviceId || d.label;
+        opt.textContent = d.label || d.deviceId;
+        sel.appendChild(opt);
+      });
+    };
+    fill("camera-select", devices.cameras, "Kamera bulunamadı");
+    fill("mic-select", devices.mics, "Mikrofon bulunamadı");
+    fill("audio-output-select", devices.speakers, "Hoparlör bulunamadı");
+  };
+
   // --- Custom Frameless Titlebar Controls ---
   document.addEventListener("DOMContentLoaded", function () {
     const minBtn = document.getElementById("tb-min");
