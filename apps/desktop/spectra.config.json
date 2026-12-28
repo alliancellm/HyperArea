@@ -10,7 +10,8 @@
     "width": 1180,
     "height": 760,
     "decorations": false,
-    "transparent": true
+    "transparent": true,
+    "linux_transparent_clear": true
   },
   "tray": {
     "enabled": true,

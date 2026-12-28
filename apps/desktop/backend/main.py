@@ -231,6 +231,28 @@ class HyperAreaBackend:
             tab_id = packet.get("tabId") or self.active_tabs.get(f"{sender_uid}:exp", "")
             if tab_id:
                 self.emit_ui("hyperarea:tab_response", {"tabId": tab_id, "func": "loadFolderContents", "payload": packet.get("contents", [])})
+        elif ptype == "explorer_download_req":
+            file_path = packet.get("path", "")
+            is_secure = bool(packet.get("encrypted", True))
+            if sender and file_path and Path(file_path).is_file():
+                dl_id = f"exp-dl-{int(time.time() * 1000)}"
+                threading.Thread(
+                    target=send_files_to_peer,
+                    args=(
+                        [file_path],
+                        sender.IpAddress,
+                        self.settings.uid,
+                        dl_id,
+                        is_secure,
+                        sender.PublicKey,
+                        self.signal,
+                        lambda _m, _a: None,
+                        lambda _m, _t, _tot, _p: None,
+                        lambda _m, _ok, _msg, _lp: None,
+                        True,
+                    ),
+                    daemon=True,
+                ).start()
 
         # --- Remote Desktop (real desk.html / desk.js + KDE Connect-style actionable notification) ---
         elif ptype == "desktop_request":
@@ -335,6 +357,11 @@ class HyperAreaBackend:
 
     def _emit_transfer_complete(self, message_id: str, success: bool, message: str, local_path: str) -> None:
         self.call_js("finalizeTransfer", message_id, success, {"content": message, "localPath": local_path})
+        if message_id.startswith("exp-dl-"):
+            if success and local_path:
+                self.call_js("showToast", f"İndirildi: {Path(local_path).name} (~/Downloads/HyperArea)", "success")
+            else:
+                self.call_js("showToast", f"İndirme hatası: {message}", "error")
 
     def handle_plugin_action(self, tab_id: str, uid: str, plugin_type: str, action: str, data: str) -> dict:
         if plugin_type == "exp":
@@ -359,6 +386,14 @@ class HyperAreaBackend:
                 threading.Thread(
                     target=self._send_to_peer,
                     args=(uid, {"type": "explorer_dir_req", "tabId": tab_id, "path": data}),
+                    daemon=True,
+                ).start()
+            elif action in ("downloadFile", "secureDownloadFile"):
+                is_secure = action == "secureDownloadFile"
+                self.call_js("showToast", f"İndirme başlatıldı: {Path(data).name}", "info")
+                threading.Thread(
+                    target=self._send_to_peer,
+                    args=(uid, {"type": "explorer_download_req", "path": data, "encrypted": is_secure}),
                     daemon=True,
                 ).start()
             return {"ok": True}

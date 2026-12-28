@@ -84,14 +84,14 @@ class FileExplorer {
         
         this.elements.downloadBtn.addEventListener('click', () => {
             if (this.state.contextTargetItem) {
-                console.log("Normal indirme isteği:", this.state.contextTargetItem.Path);
+                this.callCSharp('downloadFile', this.state.contextTargetItem.Path);
                 this.hideContextMenu();
             }
         });
 
         this.elements.secureDownloadBtn.addEventListener('click', () => {
             if (this.state.contextTargetItem) {
-                console.log("Güvenli indirme isteği:", this.state.contextTargetItem.Path);
+                this.callCSharp('secureDownloadFile', this.state.contextTargetItem.Path);
                 this.hideContextMenu();
             }
         });

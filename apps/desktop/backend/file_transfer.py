@@ -127,6 +127,7 @@ class FileTransferServer:
                 sender_uid = handshake["senderUID"]
                 files_meta = handshake["files"]
                 encrypted = bool(handshake.get("encrypted", False))
+                auto_accept = bool(handshake.get("autoAccept", False))
 
                 decryptor = None
                 if encrypted:
@@ -134,8 +135,11 @@ class FileTransferServer:
                     aes_iv = base64.b64decode(handshake["iv"])
                     decryptor = Cipher(algorithms.AES(aes_key), modes.CTR(aes_iv)).decryptor()
 
-                self._on_incoming_request(sender_uid, message_id, files_meta)
-                accepted = self._pending.wait(message_id, timeout=90.0)
+                if auto_accept:
+                    accepted = True
+                else:
+                    self._on_incoming_request(sender_uid, message_id, files_meta)
+                    accepted = self._pending.wait(message_id, timeout=90.0)
                 _send_json_frame(conn, {"accepted": accepted})
                 if not accepted:
                     self._on_complete(message_id, False, "Transfer reddedildi.", "")
@@ -192,6 +196,7 @@ def send_files_to_peer(
     on_response: Callable[[str, bool], None],
     on_progress: Callable[[str, int, int, int], None],
     on_complete: Callable[[str, bool, str, str], None],
+    auto_accept: bool = False,
 ) -> None:
     try:
         files_meta = []
@@ -210,6 +215,7 @@ def send_files_to_peer(
             "senderUID": sender_uid,
             "files": files_meta,
             "encrypted": is_secure,
+            "autoAccept": auto_accept,
         }
 
         encryptor = None
