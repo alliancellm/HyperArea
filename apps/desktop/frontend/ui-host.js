@@ -85,7 +85,7 @@
       }
     };
     tabsContainer.appendChild(tabsFrame);
-    document.body.appendChild(tabsContainer);
+    (document.getElementById("hyper-shell") || document.body).appendChild(tabsContainer);
 
     backBar.querySelector("#hyper-tabs-back-btn").onclick = function () {
       tabsContainer.style.display = "none";

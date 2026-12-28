@@ -150,6 +150,72 @@
       },
       "additionalProperties": false
     },
+    "webview": {
+      "type": "object",
+      "description": "WebView motoru yetenekleri ve izinleri (Linux WebKitGTK, Windows WebView2, macOS WKWebView).",
+      "properties": {
+        "webrtc": {
+          "type": "boolean",
+          "description": "WebRTC (RTCPeerConnection) desteği. Sesli/görüntülü görüşme için true yapın.",
+          "default": false
+        },
+        "media_stream": {
+          "type": "boolean",
+          "description": "Kamera, mikrofon ve ekran paylaşımı (getUserMedia / getDisplayMedia).",
+          "default": false
+        },
+        "mediasource": {
+          "type": "boolean",
+          "description": "MediaSource Extensions (MSE) video/ses akışı desteği.",
+          "default": true
+        },
+        "webaudio": {
+          "type": "boolean",
+          "description": "Web Audio API desteği.",
+          "default": true
+        },
+        "webgl": {
+          "type": "boolean",
+          "description": "WebGL grafik desteği.",
+          "default": true
+        },
+        "autoplay": {
+          "type": "boolean",
+          "description": "true: kullanıcı tıklaması olmadan ses/video otomatik oynatılır (WebRTC gelen arama sesi için önerilir).",
+          "default": false
+        },
+        "clipboard": {
+          "type": "boolean",
+          "description": "JavaScript pano erişimi (navigator.clipboard).",
+          "default": true
+        },
+        "permissions": {
+          "type": "string",
+          "description": "WebView izin istekleri (kamera, mikrofon, ekran paylaşımı, bildirim, konum): auto (webrtc/media_stream açıksa onayla) · allow (hepsini onayla) · deny (hepsini reddet).",
+          "default": "auto",
+          "enum": [
+            "auto",
+            "allow",
+            "deny"
+          ]
+        },
+        "user_agent": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Özel User-Agent dizesi (null = motor varsayılanı).",
+          "default": null
+        },
+        "webkit_settings": {
+          "type": "object",
+          "description": "Linux WebKitGTK için dinamik ayarlar: herhangi bir `webkit_settings_set_<ad>` fonksiyonunu driver kodu değiştirmeden çağırır (ör. {\"enable_smooth_scrolling\": true}).",
+          "properties": {},
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": false
+    },
     "frontend": {
       "type": "object",
       "description": "Ön yüz (Vite).",

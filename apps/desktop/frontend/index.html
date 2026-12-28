@@ -6,20 +6,32 @@
     <title>Hyper Area</title>
     <link rel="stylesheet" href="main.css">
     <style>
-        html, html[data-fw-transparent] {
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+        html[data-fw-transparent],
+        html[data-fw-transparent] body {
             background: transparent !important;
             background-color: transparent !important;
         }
-        body {
-            flex-direction: column !important;
-            border-radius: 14px !important;
-            overflow: hidden !important;
-            box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.28);
+        #hyper-shell {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            height: 100%;
+            background: var(--bg-main);
+            color: var(--text-primary);
+            position: relative;
+            overflow: hidden;
             box-sizing: border-box;
         }
-        html[data-fw-maximized] body {
-            border-radius: 0 !important;
-            box-shadow: none !important;
+        html[data-fw-transparent]:not([data-fw-maximized]) #hyper-shell {
+            border-radius: 14px;
+            border: 1px solid rgba(128, 128, 128, 0.32);
         }
         #hyper-titlebar {
             width: 100%;
@@ -81,6 +93,7 @@
     </style>
 </head>
 <body>
+    <div id="hyper-shell">
     <header id="hyper-titlebar" data-py-drag-region>
         <div class="tb-left">
             <img src="img/hyperLogo.png" alt="HyperArea" />
@@ -358,6 +371,7 @@
         <div class="message">
         </div>
     </template>
+    </div>
 
     <script src="spectra-bridge.js"></script>
     <script src="ui-host.js"></script>

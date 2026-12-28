@@ -153,7 +153,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 this.state = {
                     localStream: null, screenStream: null, screenSender: null, peerConnection: null, dataChannel: null, remoteUser: null,
                     myUserName: 'localUser', remoteCameraStream: null, remoteScreenStream: null, callState: 'IDLE',
-                    pendingOffer: null, isMicOn: true, isCamOn: true, isRemoteMicOn: true, isRemoteCamOn: true, callTimerInterval: null, networkStatsInterval: null,
+                    pendingOffer: null, pendingCandidates: [], isAcceptingOffer: false, isMicOn: true, isCamOn: true, isRemoteMicOn: true, isRemoteCamOn: true, callTimerInterval: null, networkStatsInterval: null,
                     lastStatsReport: null,
                     selectedDevices: { camera: null, mic: null, speaker: null },
                     availableDevices: { cameras: [], mics: [], speakers: [] },
@@ -185,6 +185,18 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
 
+            async flushPendingCandidates() {
+                if (!this.state.peerConnection || !this.state.peerConnection.remoteDescription) return;
+                while (this.state.pendingCandidates.length > 0) {
+                    const cand = this.state.pendingCandidates.shift();
+                    try {
+                        await this.state.peerConnection.addIceCandidate(new RTCIceCandidate(cand));
+                    } catch (err) {
+                        this.rtcLogger.warn("Bekleyen ICE adayı eklenemedi", err);
+                    }
+                }
+            }
+
             async acceptCall() {
                 this.uiLogger.info("Kullanıcı 'Aramayı Kabul Et' butonuna tıkladı.");
                 if (!this.state.pendingOffer) {
@@ -193,10 +205,12 @@ document.addEventListener('DOMContentLoaded', () => {
                     return;
                 }
                 this.updateUiForState('CONNECTING');
+                this.state.isAcceptingOffer = true;
                 try {
                     this.rtcLogger.info("Gelen 'offer' kabul ediliyor...");
-                    await this.createPeerConnection();
+                    await this.createPeerConnection(true);
                     await this.state.peerConnection.setRemoteDescription(new RTCSessionDescription(this.state.pendingOffer.offer));
+                    await this.flushPendingCandidates();
                     const answer = await this.state.peerConnection.createAnswer();
                     await this.state.peerConnection.setLocalDescription(answer);
                     this.sendSignal({ type: 'answer', answer });
@@ -205,6 +219,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 } catch (error) { 
                     this.rtcLogger.error("Arama kabul etme sürecinde hata oluştu", error);
                     this.hangUp(true); 
+                } finally {
+                    this.state.isAcceptingOffer = false;
                 }
             }
 
@@ -329,30 +345,41 @@ document.addEventListener('DOMContentLoaded', () => {
                 try {
                     const signal = JSON.parse(jsonMessage);
                     this.rtcLogger.debug(`[C# -> JS] Sinyal alındı:`, signal);
+                    if (signal.type === 'call-reject' || signal.type === 'call-end') {
+                        this.rtcLogger.info(`'${signal.type}' sinyali alındı. Arama sonlandırılıyor.`);
+                        this.hangUp(false, signal.type);
+                        return;
+                    }
                     if (!this.state.peerConnection && signal.type === 'offer') { 
                         this.rtcLogger.info("Bağlantı henüz yokken bir 'offer' alındı, beklemeye alınıyor.");
                         await this.handleIncomingOffer(signal); 
                         return; 
                     }
-                    if (!this.state.peerConnection && signal.type !== 'offer') {
-                        this.rtcLogger.warn("Bağlantı yokken 'offer' dışında bir sinyal alındı, yoksayılıyor.", signal);
+                    if (signal.type === 'candidate') {
+                        if (signal.candidate) {
+                            if (!this.state.peerConnection || !this.state.peerConnection.remoteDescription) {
+                                this.state.pendingCandidates.push(signal.candidate);
+                            } else {
+                                await this.state.peerConnection.addIceCandidate(new RTCIceCandidate(signal.candidate));
+                            }
+                        }
+                        return;
+                    }
+                    if (!this.state.peerConnection) {
+                        this.rtcLogger.warn("Bağlantı yokken sinyal alındı, yoksayılıyor.", signal);
                         return;
                     }
                     switch (signal.type) {
                         case "offer": 
                             this.rtcLogger.info("Mevcut bağlantı için yeniden anlaşma (re-negotiation) 'offer'ı alındı.");
                             await this.handleIncomingOffer(signal, true); 
+                            await this.flushPendingCandidates();
                             break;
                         case "answer": 
                             this.rtcLogger.info("'Answer' alındı, uzak bağlantı açıklaması ayarlanıyor.");
                             if(this.state.peerConnection.signalingState === 'have-local-offer') {
                                 await this.state.peerConnection.setRemoteDescription(new RTCSessionDescription(signal.answer)); 
-                            }
-                            break;
-                        case "candidate": 
-                            if (signal.candidate) {
-                                this.rtcLogger.debug("ICE adayı alındı ve ekleniyor.");
-                                await this.state.peerConnection.addIceCandidate(new RTCIceCandidate(signal.candidate)); 
+                                await this.flushPendingCandidates();
                             }
                             break;
                         case "media-state-update":
@@ -370,7 +397,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 } catch (error) { this.rtcLogger.error("Sinyal işlenirken hata.", error); }
             }
 
-            async createPeerConnection() {
+            async createPeerConnection(isAnswering = false) {
                 if (this.state.peerConnection) {
                     this.rtcLogger.warn("Mevcut bir `peerConnection` varken yenisi oluşturulmaya çalışıldı.");
                     return;
@@ -383,7 +410,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 this.rtcLogger.info("Yeni RTCPeerConnection oluşturuluyor.");
                 this.state.peerConnection = new RTCPeerConnection(this.STUN_SERVER);
                 
-                this.setupDataChannel();
+                this.setupDataChannel(isAnswering);
 
                 this.state.peerConnection.onicecandidate = e => {
                     if (e.candidate) {
@@ -420,7 +447,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 };
                 this.state.peerConnection.onnegotiationneeded = async () => {
                     this.rtcLogger.info("`onnegotiationneeded` tetiklendi.");
-                    if (this.state.isNegotiating || this.state.peerConnection.signalingState !== 'stable') {
+                    if (this.state.isAcceptingOffer || this.state.isNegotiating || this.state.peerConnection.signalingState !== 'stable') {
                         this.rtcLogger.warn("Yeniden anlaşma (re-negotiation) talebi, mevcut durum nedeniyle yoksayıldı.", {isNegotiating: this.state.isNegotiating, signalingState: this.state.peerConnection.signalingState});
                         return;
                     }
@@ -464,13 +491,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
             
-            setupDataChannel() {
+            setupDataChannel(isAnswering = false) {
                 this.state.peerConnection.ondatachannel = (event) => {
                     this.rtcLogger.info("Uzak taraftan bir data channel alındı.");
                     this.state.dataChannel = event.channel;
                     this.configureDataChannel();
                 };
-                if (this.state.callState === 'OUTGOING' || this.state.callState === 'CONNECTING' && !this.state.dataChannel) {
+                if (!isAnswering && this.state.callState === 'OUTGOING' && !this.state.dataChannel) {
                      this.rtcLogger.info("Data channel oluşturuluyor.");
                     this.state.dataChannel = this.state.peerConnection.createDataChannel('chat');
                     this.configureDataChannel();

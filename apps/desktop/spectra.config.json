@@ -10,8 +10,7 @@
     "width": 1180,
     "height": 760,
     "decorations": false,
-    "transparent": true,
-    "linux_transparent_clear": true
+    "transparent": true
   },
   "webview": {
     "webrtc": true,
