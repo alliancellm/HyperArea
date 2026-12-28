@@ -1,8 +1,0 @@
-# node_modules klasörü yüklenmesin
-node_modules/
-
-# log dosyaları
-*.log
-
-# geçici klasörler
-temp/
