@@ -197,6 +197,20 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
 
+            serializeSdp(desc) {
+                if (!desc) return null;
+                return { type: desc.type, sdp: desc.sdp };
+            }
+
+            serializeCandidate(cand) {
+                if (!cand) return null;
+                return {
+                    candidate: cand.candidate,
+                    sdpMid: cand.sdpMid,
+                    sdpMLineIndex: cand.sdpMLineIndex,
+                };
+            }
+
             async acceptCall() {
                 this.uiLogger.info("Kullanıcı 'Aramayı Kabul Et' butonuna tıkladı.");
                 if (!this.state.pendingOffer) {
@@ -213,11 +227,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     await this.flushPendingCandidates();
                     const answer = await this.state.peerConnection.createAnswer();
                     await this.state.peerConnection.setLocalDescription(answer);
-                    this.sendSignal({ type: 'answer', answer });
+                    this.sendSignal({ type: 'answer', answer: this.serializeSdp(answer) });
                     this.rtcLogger.info("'Answer' oluşturuldu ve gönderildi.");
                     this.state.pendingOffer = null;
                 } catch (error) { 
+                    console.error("[Call:acceptCall] FAILED:", error?.name || "Error", error?.message || String(error), error?.stack || "");
                     this.rtcLogger.error("Arama kabul etme sürecinde hata oluştu", error);
+                    this.showToast("Arama kabul edilirken hata oluştu.", "error");
                     this.hangUp(true); 
                 } finally {
                     this.state.isAcceptingOffer = false;
@@ -235,7 +251,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         await this.state.peerConnection.setRemoteDescription(new RTCSessionDescription(signal.offer));
                         const answer = await this.state.peerConnection.createAnswer();
                         await this.state.peerConnection.setLocalDescription(answer);
-                        this.sendSignal({ type: 'answer', answer });
+                        this.sendSignal({ type: 'answer', answer: this.serializeSdp(answer) });
                     } else {
                         this.state.pendingOffer = signal;
                         this.rtcLogger.info("Gelen 'offer' `pendingOffer` olarak başarıyla kaydedildi.");
@@ -394,7 +410,10 @@ document.addEventListener('DOMContentLoaded', () => {
                             this.hangUp(false, signal.type); 
                             break;
                     }
-                } catch (error) { this.rtcLogger.error("Sinyal işlenirken hata.", error); }
+                } catch (error) {
+                    console.error("[Call:handleSignal] FAILED:", error?.name || "Error", error?.message || String(error), error?.stack || "");
+                    this.rtcLogger.error("Sinyal işlenirken hata.", error);
+                }
             }
 
             async createPeerConnection(isAnswering = false) {
@@ -415,7 +434,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 this.state.peerConnection.onicecandidate = e => {
                     if (e.candidate) {
                         this.rtcLogger.debug("Yeni ICE adayı oluşturuldu, gönderiliyor.");
-                        this.sendSignal({ type: 'candidate', candidate: e.candidate });
+                        this.sendSignal({ type: 'candidate', candidate: this.serializeCandidate(e.candidate) });
                     }
                 };
                 this.state.peerConnection.ontrack = e => {
@@ -456,7 +475,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         this.rtcLogger.info("Yeni 'offer' oluşturuluyor...");
                         const offer = await this.state.peerConnection.createOffer();
                         await this.state.peerConnection.setLocalDescription(offer);
-                        this.sendSignal({ type: 'offer', offer });
+                        this.sendSignal({ type: 'offer', offer: this.serializeSdp(offer) });
                     } catch (err) { 
                         this.rtcLogger.error("Yeniden anlaşma başarısız oldu", err); 
                     } finally { 

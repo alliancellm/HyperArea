@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import json
 import mimetypes
+import queue
 import re
 import shutil
 import threading
@@ -86,6 +87,8 @@ class HyperAreaBackend:
         self.file_server: FileTransferServer | None = None
         self.unified_server: UnifiedChannelServer | None = None
         self.pty_manager = RemotePtyManager(on_output=self._on_pty_output)
+        self._peer_queues: Dict[str, queue.Queue] = {}
+        self._peer_queues_lock = threading.Lock()
 
     def call_js(self, fn: str, *args: Any) -> None:
         app.emit("hyperarea:call", {"fn": fn, "args": list(args)})
@@ -188,15 +191,35 @@ class HyperAreaBackend:
         )
 
     def _send_to_peer(self, target_uid: str, packet: dict) -> bool:
-        if target_uid == self.settings.uid:
-            # Self-chat (Saved Messages): acknowledge cleanly without mutating peer Signal ratchet
-            self.call_js("onSendMessageStatus", True, msg_id)
-            return
-
+        if not target_uid or target_uid == self.settings.uid:
+            return False
         target = self.registry.get(target_uid)
         if not target or not target.IpAddress or not target.PublicKey:
             return False
-        return send_unified_packet(target.IpAddress, target_uid, target.PublicKey, self.signal, packet)
+        try:
+            return send_unified_packet(target.IpAddress, target_uid, target.PublicKey, self.signal, packet)
+        except Exception as exc:
+            clog.error("PY:Unified", f"send_to_peer failed ({packet.get('type')}) -> {target_uid}", exc)
+            return False
+
+    def _enqueue_peer_packet(self, target_uid: str, packet: dict) -> None:
+        if not target_uid or target_uid == self.settings.uid:
+            return
+        with self._peer_queues_lock:
+            q = self._peer_queues.get(target_uid)
+            if q is None:
+                q = queue.Queue()
+                self._peer_queues[target_uid] = q
+
+                def _worker(uid: str, pq: queue.Queue) -> None:
+                    while True:
+                        pkt = pq.get()
+                        if pkt is None:
+                            return
+                        self._send_to_peer(uid, pkt)
+
+                threading.Thread(target=_worker, args=(target_uid, q), daemon=True).start()
+        q.put(packet)
 
     def _on_devices_updated(self, devices: List[dict]) -> None:
         self.call_js("onDeviceListReceived", devices)
@@ -210,7 +233,7 @@ class HyperAreaBackend:
             clog.error("PY:Signal", "Incoming TCP Signal decrypt failed", exc)
 
     def _on_pty_output(self, requester_uid: str, output_text: str) -> None:
-        self._send_to_peer(requester_uid, {"type": "terminal_output", "data": output_text})
+        self._enqueue_peer_packet(requester_uid, {"type": "terminal_output", "data": output_text})
 
     def _on_unified_packet(self, sender_uid: str, packet: dict) -> None:
         ptype = packet.get("type")
@@ -280,6 +303,7 @@ class HyperAreaBackend:
 
         # --- Voice / Video Call (KDE Connect-style actionable notification + separate call window) ---
         elif ptype == "call_request":
+            clog.info("PY:Call", f"Incoming call_request from {sender_name} ({sender_uid})")
             self.active_call_uid = sender_uid
             remote_user = sender.to_ui_dict() if sender else {"UID": sender_uid, "UserName": sender_name, "IpAddress": ""}
             init_payload = {
@@ -299,11 +323,12 @@ class HyperAreaBackend:
                 reject_label="Reddet",
                 on_accept=lambda: app.focus_window("call") if hasattr(app, "focus_window") else app.window.focus(),
                 on_reject=lambda u=sender_uid: (
-                    self._send_to_peer(u, {"type": "call_end"}),
+                    self._enqueue_peer_packet(u, {"type": "call_end"}),
                     self.close_call_window(),
                 ),
             )
         elif ptype == "call_end":
+            clog.info("PY:Call", f"Incoming call_end from {sender_uid}")
             if self.active_call_uid == sender_uid:
                 self.close_call_window()
 
@@ -311,14 +336,22 @@ class HyperAreaBackend:
         elif ptype == "rtc_signal":
             raw_sig = packet.get("signal", "")
             sig_str = raw_sig if isinstance(raw_sig, str) else json.dumps(raw_sig)
+            sig_type = ""
+            try:
+                sig_type = str(json.loads(sig_str).get("type", ""))
+            except Exception:
+                pass
+            if sig_type and sig_type != "candidate":
+                clog.info("PY:Call", f"Incoming rtc_signal ({sig_type}) from {sender_uid} (active_call={self.active_call_uid})")
+            desk_tab_id = self.active_tabs.get(f"{sender_uid}:desk", "")
             if self.active_call_uid == sender_uid:
                 self.deliver_call_signal(sender_uid, sig_str)
+            elif sig_type in ("offer", "answer", "call-reject", "call-end", "media-state-update") and not desk_tab_id:
+                self.deliver_call_signal(sender_uid, sig_str)
+            elif desk_tab_id:
+                self.emit_ui("hyperarea:tab_response", {"tabId": desk_tab_id, "func": "RtcSignalRelay", "payload": sig_str})
             else:
-                tab_id = self.active_tabs.get(f"{sender_uid}:desk", "")
-                if tab_id:
-                    self.emit_ui("hyperarea:tab_response", {"tabId": tab_id, "func": "RtcSignalRelay", "payload": sig_str})
-                else:
-                    self.call_js("handleRtcSignal", sig_str)
+                self.call_js("handleRtcSignal", sig_str)
 
         # --- Remote Terminal (Linux PTY -> tab.html 'term' tab) ---
         elif ptype == "terminal_start":
@@ -396,43 +429,31 @@ class HyperAreaBackend:
                             "payload": {"username": target.UserName, "uid": target.UID, "ip": target.IpAddress},
                         },
                     )
-                threading.Thread(
-                    target=self._send_to_peer,
-                    args=(uid, {"type": "explorer_drives_req", "tabId": tab_id}),
-                    daemon=True,
-                ).start()
+                self._enqueue_peer_packet(uid, {"type": "explorer_drives_req", "tabId": tab_id})
             elif action == "getFolderContent":
-                threading.Thread(
-                    target=self._send_to_peer,
-                    args=(uid, {"type": "explorer_dir_req", "tabId": tab_id, "path": data}),
-                    daemon=True,
-                ).start()
+                self._enqueue_peer_packet(uid, {"type": "explorer_dir_req", "tabId": tab_id, "path": data})
             elif action in ("downloadFile", "secureDownloadFile"):
                 is_secure = action == "secureDownloadFile"
                 self.call_js("showToast", f"İndirme başlatıldı: {Path(data).name}", "info")
-                threading.Thread(
-                    target=self._send_to_peer,
-                    args=(uid, {"type": "explorer_download_req", "path": data, "encrypted": is_secure}),
-                    daemon=True,
-                ).start()
+                self._enqueue_peer_packet(uid, {"type": "explorer_download_req", "path": data, "encrypted": is_secure})
             return {"ok": True}
 
         if plugin_type == "desk":
             self.active_tabs[f"{uid}:desk"] = tab_id
             if action == "requestConnection":
-                threading.Thread(target=self._send_to_peer, args=(uid, {"type": "desktop_request"}), daemon=True).start()
+                self._enqueue_peer_packet(uid, {"type": "desktop_request"})
             elif action == "relaySignal":
-                threading.Thread(target=self._send_to_peer, args=(uid, {"type": "rtc_signal", "signal": data}), daemon=True).start()
+                self._enqueue_peer_packet(uid, {"type": "rtc_signal", "signal": data})
             elif action == "sendInput":
-                threading.Thread(target=self._send_to_peer, args=(uid, {"type": "desktop_input", "payload": data}), daemon=True).start()
+                self._enqueue_peer_packet(uid, {"type": "desktop_input", "payload": data})
             return {"ok": True}
 
         if plugin_type == "term":
             self.active_tabs[f"{uid}:term"] = tab_id
             if action == "terminalInput":
-                threading.Thread(target=self._send_to_peer, args=(uid, {"type": "terminal_input", "data": data}), daemon=True).start()
+                self._enqueue_peer_packet(uid, {"type": "terminal_input", "data": data})
             elif action == "terminalClose":
-                threading.Thread(target=self._send_to_peer, args=(uid, {"type": "terminal_close"}), daemon=True).start()
+                self._enqueue_peer_packet(uid, {"type": "terminal_close"})
             return {"ok": True}
 
         return {"ok": False}
@@ -628,12 +649,12 @@ class HyperAreaBackend:
             return {"ok": True}
 
         if command == "acceptDeskConnection":
-            threading.Thread(target=self._send_to_peer, args=(arg, {"type": "desktop_accept"}), daemon=True).start()
+            self._enqueue_peer_packet(arg, {"type": "desktop_accept"})
             self.call_js("startScreenShare", arg)
             return {"ok": True}
 
         if command == "rejectDeskConnection":
-            threading.Thread(target=self._send_to_peer, args=(arg, {"type": "desktop_reject"}), daemon=True).start()
+            self._enqueue_peer_packet(arg, {"type": "desktop_reject"})
             return {"ok": True}
 
         # --- Real Voice / Video Call (separate native window) ---
@@ -642,6 +663,7 @@ class HyperAreaBackend:
             if not target:
                 self.call_js("showToast", "Aranacak cihaz bulunamadı.", "error")
                 return {"ok": False}
+            clog.info("PY:Call", f"Outgoing {command} -> {target.UserName} ({arg})")
             self.active_call_uid = arg
             self.open_call_window(
                 {
@@ -654,28 +676,33 @@ class HyperAreaBackend:
                 },
                 target.UserName,
             )
-            threading.Thread(target=self._send_to_peer, args=(arg, {"type": "call_request"}), daemon=True).start()
+            self._enqueue_peer_packet(arg, {"type": "call_request"})
             return {"ok": True}
 
         if command == "hangUp":
             if self.active_call_uid:
                 uid = self.active_call_uid
-                threading.Thread(target=self._send_to_peer, args=(uid, {"type": "call_end"}), daemon=True).start()
+                clog.info("PY:Call", f"Local hangUp -> {uid}")
+                self._enqueue_peer_packet(uid, {"type": "call_end"})
             self.close_call_window()
             return {"ok": True}
 
         if command == "sendRtcData":
             target_uid = arg2
-            if not target_uid:
-                try:
-                    sig = json.loads(arg)
+            sig_type = ""
+            try:
+                sig = json.loads(arg)
+                sig_type = str(sig.get("type", ""))
+                if not target_uid:
                     target_uid = sig.get("targetUID", "")
-                except Exception:
-                    target_uid = ""
+            except Exception:
+                pass
             if not target_uid and self.active_call_uid:
                 target_uid = self.active_call_uid
             if target_uid:
-                threading.Thread(target=self._send_to_peer, args=(target_uid, {"type": "rtc_signal", "signal": arg}), daemon=True).start()
+                if sig_type and sig_type != "candidate":
+                    clog.info("PY:Call", f"Outgoing rtc_signal ({sig_type}) -> {target_uid}")
+                self._enqueue_peer_packet(target_uid, {"type": "rtc_signal", "signal": arg})
             return {"ok": True}
 
         if command == "startRemoteTermConnection":
@@ -684,26 +711,37 @@ class HyperAreaBackend:
             tab_id = f"term_{arg}"
             self.active_tabs[f"{arg}:term"] = tab_id
             self.emit_ui("hyperarea:open_tab", {"tabId": tab_id, "title": title, "uid": arg, "pluginType": "term", "html": _load_plugin_html("term")})
-            threading.Thread(target=self._send_to_peer, args=(arg, {"type": "terminal_start"}), daemon=True).start()
+            self._enqueue_peer_packet(arg, {"type": "terminal_start"})
             return {"ok": True}
 
         if command == "logBatch":
-            try:
-                entries = json.loads(arg) if arg else []
-                if isinstance(entries, list):
-                    for entry in entries:
-                        if isinstance(entry, dict):
-                            lvl = str(entry.get("level", "INFO")).upper()
-                            if lvl in ("ERROR", "WARN", "WARNING", "FATAL"):
-                                clog.log_js(
-                                    lvl,
-                                    "main.html",
-                                    str(entry.get("module", "Logger")),
-                                    str(entry.get("message", "")),
-                                    json.dumps(entry.get("data"), ensure_ascii=False) if entry.get("data") is not None else "",
-                                )
-            except Exception as exc:
-                clog.error("PY:LogBatch", "Failed to parse JS logBatch", exc)
+            if not arg:
+                return {"ok": True}
+            raw_text = str(arg).strip()
+            if raw_text.startswith("[") and raw_text.endswith("]") and "\n" not in raw_text:
+                try:
+                    entries = json.loads(raw_text)
+                    if isinstance(entries, list):
+                        for entry in entries:
+                            if isinstance(entry, dict):
+                                lvl = str(entry.get("level", "INFO")).upper()
+                                if lvl in ("ERROR", "WARN", "WARNING", "FATAL"):
+                                    clog.log_js(
+                                        lvl,
+                                        "ui",
+                                        str(entry.get("module", "Logger")),
+                                        str(entry.get("message", "")),
+                                        json.dumps(entry.get("data"), ensure_ascii=False) if entry.get("data") is not None else "",
+                                    )
+                        return {"ok": True}
+                except Exception:
+                    pass
+            # logger.js sends newline-delimited formatted log lines
+            for line in raw_text.splitlines():
+                if "[ERROR]" in line or "JS EXCEPTION" in line:
+                    clog.log_js("ERROR", "ui", "Logger", line)
+                elif "[WARN]" in line:
+                    clog.log_js("WARN", "ui", "Logger", line)
             return {"ok": True}
 
         return {"ok": False, "command": command}
