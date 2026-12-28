@@ -749,7 +749,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     case 'ENDED':
                     case 'REJECTED_BY_REMOTE':
                     case 'ENDED_BY_REMOTE':
-                        this.UI.postCallActions.style.display = 'flex';
+                        if (this.UI.callActionsContainer) this.UI.callActionsContainer.style.display = 'flex';
                         this.UI.localPreviewContainer.style.display = 'none';
                         this.UI.callerNameText.textContent = this.state.remoteUser?.UserName;
                         this.UI.callerStateText.textContent = newState.includes('REJECTED') ? "Arama reddedildi" : "Arama sonlandı";

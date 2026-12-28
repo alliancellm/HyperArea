@@ -65,6 +65,8 @@ class HyperAreaBackend:
         self.active_tabs: Dict[str, str] = {}
         self.active_call_uid: str | None = None
         self.pending_call_init: dict | None = None
+        self.call_window_ready: bool = False
+        self.pending_call_signals: List[dict] = []
         self._last_notify_at: float = 0.0
         self.window_focused: bool = True
         self.window_hidden: bool = False
@@ -85,11 +87,12 @@ class HyperAreaBackend:
         self.pending_call_init = init_payload
         if hasattr(app, "open_window"):
             open_wins = app.list_windows() if hasattr(app, "list_windows") else []
-            if "call" in open_wins:
+            if "call" in open_wins and self.call_window_ready:
                 if hasattr(app, "focus_window"):
                     app.focus_window("call")
                 app.emit("hyperarea:call_init", init_payload, window="call")
             else:
+                self.call_window_ready = False
                 app.open_window(
                     "call",
                     "call.html",
@@ -100,14 +103,27 @@ class HyperAreaBackend:
                     decorations=True,
                 )
         else:
+            self.call_window_ready = True
             self.emit_ui("hyperarea:open_call_fallback", init_payload)
 
     def close_call_window(self) -> None:
         self.active_call_uid = None
         self.pending_call_init = None
+        self.call_window_ready = False
+        self.pending_call_signals.clear()
         if hasattr(app, "close_window"):
             app.close_window("call")
         self.emit_ui("hyperarea:close_call_fallback", {})
+
+    def deliver_call_signal(self, sender_uid: str, sig_str: str) -> None:
+        payload = {"uid": sender_uid, "signal": sig_str}
+        if hasattr(app, "open_window"):
+            if self.call_window_ready:
+                app.emit("hyperarea:call_signal", payload, window="call")
+            else:
+                self.pending_call_signals.append(payload)
+        else:
+            self.emit_ui("hyperarea:call_signal_fallback", payload)
 
     def start(self) -> None:
         self.discovery = DiscoveryManager(self.settings, self.public_bundle, self.registry)
@@ -243,10 +259,7 @@ class HyperAreaBackend:
             raw_sig = packet.get("signal", "")
             sig_str = raw_sig if isinstance(raw_sig, str) else json.dumps(raw_sig)
             if self.active_call_uid == sender_uid:
-                if hasattr(app, "open_window"):
-                    app.emit("hyperarea:call_signal", {"uid": sender_uid, "signal": sig_str}, window="call")
-                else:
-                    self.emit_ui("hyperarea:call_signal_fallback", {"uid": sender_uid, "signal": sig_str})
+                self.deliver_call_signal(sender_uid, sig_str)
             else:
                 tab_id = self.active_tabs.get(f"{sender_uid}:desk", "")
                 if tab_id:
@@ -634,6 +647,10 @@ def _on_window_focus(payload: Any) -> None:
 def _on_call_window_ready(_payload: Any = None) -> None:
     if backend.pending_call_init:
         app.emit("hyperarea:call_init", backend.pending_call_init, window="call")
+    backend.call_window_ready = True
+    while backend.pending_call_signals:
+        sig_payload = backend.pending_call_signals.pop(0)
+        app.emit("hyperarea:call_signal", sig_payload, window="call")
 
 
 @app.on("window-hidden")
