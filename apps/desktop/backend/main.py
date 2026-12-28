@@ -7,7 +7,7 @@ import threading
 import time
 from collections import deque
 from pathlib import Path
-from typing import Any, Deque, List
+from typing import Any, Deque, Dict, List
 
 from spectra import App
 
@@ -37,6 +37,10 @@ class HyperAreaBackend:
         self.pending_requests = PendingRequestManager()
         self.dropped_files: Deque[str] = deque()
 
+        # Maps (uid, plugin_type) -> tab_id for delivering responses to tab.html
+        self.active_tabs: Dict[str, str] = {}
+        self.active_call_uid: str | None = None
+
         self.discovery: DiscoveryManager | None = None
         self.tcp_server: TcpMessageServer | None = None
         self.file_server: FileTransferServer | None = None
@@ -46,7 +50,7 @@ class HyperAreaBackend:
     def call_js(self, fn: str, *args: Any) -> None:
         app.emit("hyperarea:call", {"fn": fn, "args": list(args)})
 
-    def emit_remote(self, event_name: str, payload: dict) -> None:
+    def emit_ui(self, event_name: str, payload: dict) -> None:
         app.emit(event_name, payload)
 
     def start(self) -> None:
@@ -125,47 +129,78 @@ class HyperAreaBackend:
         sender = self.registry.get(sender_uid)
         sender_name = sender.UserName if sender else sender_uid
 
-        # --- Remote Terminal ---
-        if ptype == "terminal_start":
+        # --- Remote Explorer (real exp.html / exp.js) ---
+        if ptype == "explorer_drives_req":
+            drives = get_linux_drives()
+            self._send_to_peer(sender_uid, {"type": "explorer_drives_res", "tabId": packet.get("tabId", ""), "drives": drives})
+        elif ptype == "explorer_drives_res":
+            tab_id = packet.get("tabId") or self.active_tabs.get(f"{sender_uid}:exp", "")
+            if tab_id:
+                self.emit_ui("hyperarea:tab_response", {"tabId": tab_id, "func": "loadDrives", "payload": packet.get("drives", [])})
+        elif ptype == "explorer_dir_req":
+            res = get_directory_content(packet.get("path", ""))
+            payload = res["entries"] if res["ok"] else {"error": res.get("error", "Erişim hatası")}
+            self._send_to_peer(sender_uid, {"type": "explorer_dir_res", "tabId": packet.get("tabId", ""), "contents": payload})
+        elif ptype == "explorer_dir_res":
+            tab_id = packet.get("tabId") or self.active_tabs.get(f"{sender_uid}:exp", "")
+            if tab_id:
+                self.emit_ui("hyperarea:tab_response", {"tabId": tab_id, "func": "loadFolderContents", "payload": packet.get("contents", [])})
+
+        # --- Remote Desktop (real desk.html / desk.js + main.js showConnectionRequest/startScreenShare) ---
+        elif ptype == "desktop_request":
+            self.call_js("showConnectionRequest", sender_uid, sender_name)
+        elif ptype == "desktop_accept":
+            tab_id = self.active_tabs.get(f"{sender_uid}:desk", "")
+            if tab_id:
+                self.emit_ui("hyperarea:tab_response", {"tabId": tab_id, "func": "RemoteDesktopAccepted", "payload": "{}"})
+        elif ptype == "desktop_reject":
+            tab_id = self.active_tabs.get(f"{sender_uid}:desk", "")
+            if tab_id:
+                self.emit_ui("hyperarea:tab_response", {"tabId": tab_id, "func": "showError", "payload": {"message": "Uzak masaüstü isteği reddedildi."}})
+
+        # --- Voice / Video Call (real call.html / call.js) ---
+        elif ptype == "call_request":
+            self.active_call_uid = sender_uid
+            remote_user = sender.to_ui_dict() if sender else {"UID": sender_uid, "UserName": sender_name, "IpAddress": ""}
+            self.emit_ui(
+                "hyperarea:open_call",
+                {
+                    "isIncoming": True,
+                    "remoteUser": remote_user,
+                    "localUserName": self.settings.username,
+                    "camId": self.settings.selected_camera_id,
+                    "micId": self.settings.selected_mic_id,
+                    "spkId": self.settings.selected_speaker_id,
+                },
+            )
+        elif ptype == "call_end":
+            if self.active_call_uid == sender_uid:
+                self.active_call_uid = None
+                self.emit_ui("hyperarea:close_call", {})
+
+        # --- WebRTC Signaling Relay (shared by call.html and desk.html) ---
+        elif ptype == "rtc_signal":
+            raw_sig = packet.get("signal", "")
+            sig_str = raw_sig if isinstance(raw_sig, str) else json.dumps(raw_sig)
+            if self.active_call_uid == sender_uid:
+                self.emit_ui("hyperarea:call_signal", {"uid": sender_uid, "signal": sig_str})
+            else:
+                tab_id = self.active_tabs.get(f"{sender_uid}:desk", "")
+                if tab_id:
+                    self.emit_ui("hyperarea:tab_response", {"tabId": tab_id, "func": "RtcSignalRelay", "payload": sig_str})
+                else:
+                    # Host side (main.js screen share receiver)
+                    self.call_js("handleRtcSignal", sig_str)
+
+        # --- Remote Terminal (Linux PTY) ---
+        elif ptype == "terminal_start":
             self.pty_manager.start_session(sender_uid)
         elif ptype == "terminal_input":
             self.pty_manager.write(sender_uid, packet.get("data", ""))
         elif ptype == "terminal_close":
             self.pty_manager.close_session(sender_uid)
         elif ptype == "terminal_output":
-            self.emit_remote("hyperarea:terminal", {"uid": sender_uid, "data": packet.get("data", "")})
-
-        # --- Remote Explorer ---
-        elif ptype == "explorer_drives_req":
-            drives = get_linux_drives()
-            self._send_to_peer(sender_uid, {"type": "explorer_drives_res", "drives": drives})
-        elif ptype == "explorer_drives_res":
-            self.emit_remote("hyperarea:explorer", {"kind": "drives", "uid": sender_uid, "drives": packet.get("drives", [])})
-        elif ptype == "explorer_dir_req":
-            res = get_directory_content(packet.get("path", ""))
-            self._send_to_peer(sender_uid, {"type": "explorer_dir_res", **res})
-        elif ptype == "explorer_dir_res":
-            self.emit_remote("hyperarea:explorer", {"kind": "dir", "uid": sender_uid, **packet})
-
-        # --- Voice / Video Call Signaling ---
-        elif ptype == "call_request":
-            self.emit_remote("hyperarea:call_event", {"kind": "incoming", "uid": sender_uid, "name": sender_name, "video": bool(packet.get("video", False))})
-        elif ptype == "call_accept":
-            self.emit_remote("hyperarea:call_event", {"kind": "accepted", "uid": sender_uid})
-        elif ptype == "call_reject":
-            self.emit_remote("hyperarea:call_event", {"kind": "rejected", "uid": sender_uid})
-        elif ptype == "call_end":
-            self.emit_remote("hyperarea:call_event", {"kind": "ended", "uid": sender_uid})
-        elif ptype == "rtc_signal":
-            self.emit_remote("hyperarea:rtc", {"uid": sender_uid, "signal": packet.get("signal")})
-
-        # --- Remote Desktop Signaling ---
-        elif ptype == "desktop_request":
-            self.emit_remote("hyperarea:desktop", {"kind": "request", "uid": sender_uid, "name": sender_name})
-        elif ptype == "desktop_accept":
-            self.emit_remote("hyperarea:desktop", {"kind": "accepted", "uid": sender_uid})
-        elif ptype == "desktop_reject":
-            self.emit_remote("hyperarea:desktop", {"kind": "rejected", "uid": sender_uid})
+            self.emit_ui("hyperarea:terminal_output", {"uid": sender_uid, "data": packet.get("data", "")})
 
     def _on_incoming_file_request(self, sender_uid: str, message_id: str, files_meta: List[dict]) -> None:
         names = ", ".join(f["name"] for f in files_meta)
@@ -186,6 +221,45 @@ class HyperAreaBackend:
 
     def _emit_transfer_complete(self, message_id: str, success: bool, message: str, local_path: str) -> None:
         self.call_js("finalizeTransfer", message_id, success, {"content": message, "localPath": local_path})
+
+    def handle_plugin_action(self, tab_id: str, uid: str, plugin_type: str, action: str, data: str) -> dict:
+        if plugin_type == "exp":
+            self.active_tabs[f"{uid}:exp"] = tab_id
+            if action == "getDrives":
+                target = self.registry.get(uid)
+                if target:
+                    self.emit_ui(
+                        "hyperarea:tab_response",
+                        {
+                            "tabId": tab_id,
+                            "func": "loadProfileDetails",
+                            "payload": {"UserName": target.UserName, "UID": target.UID, "IpAddress": target.IpAddress},
+                        },
+                    )
+                threading.Thread(
+                    target=self._send_to_peer,
+                    args=(uid, {"type": "explorer_drives_req", "tabId": tab_id}),
+                    daemon=True,
+                ).start()
+            elif action == "getFolderContent":
+                threading.Thread(
+                    target=self._send_to_peer,
+                    args=(uid, {"type": "explorer_dir_req", "tabId": tab_id, "path": data}),
+                    daemon=True,
+                ).start()
+            return {"ok": True}
+
+        if plugin_type == "desk":
+            self.active_tabs[f"{uid}:desk"] = tab_id
+            if action == "requestConnection":
+                threading.Thread(target=self._send_to_peer, args=(uid, {"type": "desktop_request"}), daemon=True).start()
+            elif action == "relaySignal":
+                threading.Thread(target=self._send_to_peer, args=(uid, {"type": "rtc_signal", "signal": data}), daemon=True).start()
+            elif action == "sendInput":
+                threading.Thread(target=self._send_to_peer, args=(uid, {"type": "desktop_input", "payload": data}), daemon=True).start()
+            return {"ok": True}
+
+        return {"ok": False}
 
     def handle_command(self, command: str, arg: str = "", arg2: str = "", arg3: str = "") -> dict:
         if command == "cefIsReady":
@@ -332,47 +406,79 @@ class HyperAreaBackend:
             self.call_js("showToast", "Ses çıkışı kaydedildi.", "success")
             return {"ok": True}
 
-        # --- Remote Terminal ---
-        if command == "startRemoteTermConnection":
-            self.emit_remote("hyperarea:open_tool", {"tool": "terminal", "uid": arg})
-            threading.Thread(target=self._send_to_peer, args=(arg, {"type": "terminal_start"}), daemon=True).start()
-            return {"ok": True}
-
-        # --- Remote Explorer ---
+        # --- Real Remote Explorer (tab.html + exp.html) ---
         if command == "startRemoteExpConnection":
-            self.emit_remote("hyperarea:open_tool", {"tool": "explorer", "uid": arg})
-            threading.Thread(target=self._send_to_peer, args=(arg, {"type": "explorer_drives_req"}), daemon=True).start()
+            target = self.registry.get(arg)
+            title = f"Gezgin · {target.UserName if target else arg}"
+            tab_id = f"exp-{arg}"
+            self.active_tabs[f"{arg}:exp"] = tab_id
+            self.emit_ui("hyperarea:open_tab", {"tabId": tab_id, "title": title, "uid": arg, "pluginType": "exp"})
             return {"ok": True}
 
-        # --- Voice / Video Call ---
-        if command == "requestCall":
-            is_video = arg2 == "video"
-            self.emit_remote("hyperarea:open_tool", {"tool": "call", "uid": arg, "video": is_video, "outgoing": True})
-            threading.Thread(target=self._send_to_peer, args=(arg, {"type": "call_request", "video": is_video}), daemon=True).start()
-            return {"ok": True}
-
-        # --- Remote Desktop ---
+        # --- Real Remote Desktop (tab.html + desk.html) ---
         if command == "startRemoteDesktop":
-            self.emit_remote("hyperarea:open_tool", {"tool": "desktop", "uid": arg, "outgoing": True})
-            threading.Thread(target=self._send_to_peer, args=(arg, {"type": "desktop_request"}), daemon=True).start()
+            target = self.registry.get(arg)
+            title = f"Uzak Masaüstü · {target.UserName if target else arg}"
+            tab_id = f"desk-{arg}"
+            self.active_tabs[f"{arg}:desk"] = tab_id
+            self.emit_ui("hyperarea:open_tab", {"tabId": tab_id, "title": title, "uid": arg, "pluginType": "desk"})
             return {"ok": True}
 
         if command == "acceptDeskConnection":
             threading.Thread(target=self._send_to_peer, args=(arg, {"type": "desktop_accept"}), daemon=True).start()
+            self.call_js("startScreenShare", arg)
             return {"ok": True}
 
         if command == "rejectDeskConnection":
             threading.Thread(target=self._send_to_peer, args=(arg, {"type": "desktop_reject"}), daemon=True).start()
             return {"ok": True}
 
+        # --- Real Voice / Video Call (call.html) ---
+        if command in ("requestCall", "retryCall"):
+            target = self.registry.get(arg)
+            if not target:
+                self.call_js("showToast", "Aranacak cihaz bulunamadı.", "error")
+                return {"ok": False}
+            self.active_call_uid = arg
+            self.emit_ui(
+                "hyperarea:open_call",
+                {
+                    "isIncoming": False,
+                    "remoteUser": target.to_ui_dict(),
+                    "localUserName": self.settings.username,
+                    "camId": self.settings.selected_camera_id,
+                    "micId": self.settings.selected_mic_id,
+                    "spkId": self.settings.selected_speaker_id,
+                },
+            )
+            threading.Thread(target=self._send_to_peer, args=(arg, {"type": "call_request"}), daemon=True).start()
+            return {"ok": True}
+
+        if command == "hangUp":
+            if self.active_call_uid:
+                uid = self.active_call_uid
+                self.active_call_uid = None
+                threading.Thread(target=self._send_to_peer, args=(uid, {"type": "call_end"}), daemon=True).start()
+            self.emit_ui("hyperarea:close_call", {})
+            return {"ok": True}
+
         if command == "sendRtcData":
-            try:
-                sig = json.loads(arg)
-                target_uid = sig.get("targetUID")
-                if target_uid:
-                    threading.Thread(target=self._send_to_peer, args=(target_uid, {"type": "rtc_signal", "signal": sig}), daemon=True).start()
-            except Exception:
-                pass
+            target_uid = arg2
+            if not target_uid:
+                try:
+                    sig = json.loads(arg)
+                    target_uid = sig.get("targetUID", "")
+                except Exception:
+                    target_uid = ""
+            if not target_uid and self.active_call_uid:
+                target_uid = self.active_call_uid
+            if target_uid:
+                threading.Thread(target=self._send_to_peer, args=(target_uid, {"type": "rtc_signal", "signal": arg}), daemon=True).start()
+            return {"ok": True}
+
+        if command == "startRemoteTermConnection":
+            threading.Thread(target=self._send_to_peer, args=(arg, {"type": "terminal_start"}), daemon=True).start()
+            self.call_js("showToast", "Uzak PTY terminal oturumu başlatıldı (TCP 49141).", "info")
             return {"ok": True}
 
         if command == "logBatch":
@@ -424,8 +530,8 @@ def process_command(command: str = "", arg: str = "", arg2: str = "", arg3: str 
 
 
 @app.bind
-def remote_send(target_uid: str, packet: dict) -> bool:
-    return backend._send_to_peer(target_uid, packet)
+def handle_plugin_action(tab_id: str = "", uid: str = "", plugin_type: str = "", action: str = "", data: str = "") -> dict:
+    return backend.handle_plugin_action(tab_id, uid, plugin_type, action, data)
 
 
 if __name__ == "__main__":
