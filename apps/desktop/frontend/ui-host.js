@@ -8,6 +8,14 @@
   const sp = window.__spectra__;
   if (!sp) return;
 
+  // Sync chat card when a file request is accepted/rejected from a KDE desktop notification
+  window.applyFileRequestDecision = function (messageId, action) {
+    const btn = document.querySelector(
+      `.message[data-id="${messageId}"] [data-action="${action}"]`
+    );
+    if (btn) btn.click();
+  };
+
   // Populate native Linux camera / mic / speaker dropdowns in Settings
   window.loadNativeMediaDevices = function (devices) {
     if (!devices) return;

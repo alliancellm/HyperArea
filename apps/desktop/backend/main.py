@@ -330,15 +330,20 @@ class HyperAreaBackend:
             self.emit_ui("hyperarea:tab_response", {"tabId": tab_id, "func": "terminalOutput", "payload": packet.get("data", "")})
 
     def _on_incoming_file_request(self, sender_uid: str, message_id: str, files_meta: List[dict]) -> None:
-        names = ", ".join(f["name"] for f in files_meta)
+        file_count = len(files_meta)
+        first_name = files_meta[0]["name"] if files_meta else "Dosya"
+        display_name = f"{file_count} adet dosya" if file_count > 1 else first_name
         total_size = sum(int(f.get("size", 0)) for f in files_meta)
         msg_obj = {
             "id": message_id,
-            "type": "file-request",
-            "content": names,
-            "fileSize": total_size,
-            "files": files_meta,
-            "timestamp": time.strftime("%H:%M"),
+            "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "sender": "other",
+            "type": "request",
+            "requestDetails": {
+                "fileName": display_name,
+                "fileCount": file_count,
+                "totalSize": total_size,
+            },
         }
         self.call_js("onMessageReceived", sender_uid, msg_obj)
         sender = self.registry.get(sender_uid)
@@ -346,13 +351,25 @@ class HyperAreaBackend:
         self.emit_ui("hyperarea:play_sound", {"src": "sounds/default_msg.mp3"})
         send_actionable_notification(
             title="HyperArea · Dosya İsteği",
-            body=f"{sender_name} dosya göndermek istiyor: {names}",
-            on_accept=lambda mid=message_id: self.pending_requests.resolve(mid, True),
-            on_reject=lambda mid=message_id: self.pending_requests.resolve(mid, False),
+            body=f"{sender_name} dosya göndermek istiyor: {display_name}",
+            on_accept=lambda mid=message_id: (
+                self.pending_requests.resolve(mid, True),
+                self.call_js("applyFileRequestDecision", mid, "accept"),
+            ),
+            on_reject=lambda mid=message_id: (
+                self.pending_requests.resolve(mid, False),
+                self.call_js("applyFileRequestDecision", mid, "reject"),
+            ),
         )
 
     def _emit_transfer_progress(self, message_id: str, transferred: int, total: int, progress: int) -> None:
-        payload = json.dumps({"transferred": transferred, "total": total, "progress": progress})
+        payload = json.dumps(
+            {
+                "overallProgress": progress,
+                "transferredSize": transferred,
+                "totalSize": total,
+            }
+        )
         self.call_js("updateFileTransferProgress", message_id, payload)
 
     def _emit_transfer_complete(self, message_id: str, success: bool, message: str, local_path: str) -> None:
@@ -483,6 +500,7 @@ class HyperAreaBackend:
         if command == "openFileDialogSend":
             paths = app.system.pick_files(title="Gönderilecek Dosyaları Seçin")
             if paths:
+                self.dropped_files.clear()
                 file_infos = []
                 for p_str in paths:
                     p = Path(p_str)
