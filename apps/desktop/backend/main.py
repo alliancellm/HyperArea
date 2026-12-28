@@ -19,6 +19,7 @@ from file_transfer import FileTransferServer, PendingRequestManager, send_files_
 from media_devices import get_native_media_devices
 from messaging import TcpMessageServer, send_tcp_message
 from network import get_active_network_interfaces
+from notifications import send_actionable_notification
 from signal_crypto import SignalProtocolEngine
 from unified_channel import (
     RemotePtyManager,
@@ -37,12 +38,19 @@ FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 def _load_plugin_html(plugin_type: str) -> str:
     if plugin_type == "term":
         return (
-            '<div style="display:flex;flex-direction:column;height:100%;background:#0b0d12;color:#7ee787;padding:12px;gap:10px;box-sizing:border-box;">'
-            '<pre class="ha-term-out" style="flex:1;margin:0;padding:12px;background:#07090d;border:1px solid #1f2937;border-radius:8px;overflow:auto;font:13px/1.45 ui-monospace,monospace;white-space:pre-wrap;"></pre>'
+            '<div style="display:flex;flex-direction:column;height:100%;background:#0d1117;color:#e6edf3;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;box-sizing:border-box;">'
+            '<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 14px;background:#161b22;border-bottom:1px solid #30363d;font-size:12px;">'
+            '<span style="color:#7ee787;font-weight:600;">● Uzak Bash Oturumu (Signal E2EE)</span>'
             '<div style="display:flex;gap:8px;">'
-            '<input class="ha-term-in" type="text" placeholder="Komut yazıp Enter\'a basın (örn: ls -la, uname -a)..." '
-            'style="flex:1;padding:10px 12px;border-radius:8px;border:1px solid #334155;background:#111827;color:#f8fafc;font:13px ui-monospace,monospace;" />'
-            '<button class="ha-term-send" style="padding:0 18px;border-radius:8px;border:0;background:#3b82f6;color:#fff;font-weight:600;cursor:pointer;">Gönder</button>'
+            '<button class="ha-term-ctrlc" style="padding:4px 10px;border-radius:6px;border:1px solid #f85149;background:rgba(248,81,73,0.12);color:#ff7b72;cursor:pointer;font-size:12px;">Ctrl+C</button>'
+            '<button class="ha-term-clear" style="padding:4px 10px;border-radius:6px;border:1px solid #30363d;background:#21262d;color:#c9d1d9;cursor:pointer;font-size:12px;">Temizle</button>'
+            '</div></div>'
+            '<pre class="ha-term-out" style="flex:1;margin:0;padding:14px 16px;background:#0d1117;color:#c9d1d9;overflow:auto;font:13.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-word;"></pre>'
+            '<div style="display:flex;align-items:center;gap:8px;padding:10px 14px;background:#161b22;border-top:1px solid #30363d;">'
+            '<span style="color:#58a6ff;font-weight:700;font-size:14px;">$</span>'
+            '<input class="ha-term-in" type="text" placeholder="Komut yazıp Enter\'a basın (örn: ls -la, pwd, uname -a)..." '
+            'style="flex:1;padding:9px 12px;border-radius:8px;border:1px solid #30363d;background:#0d1117;color:#f0f6fc;font:13px ui-monospace,monospace;outline:none;" />'
+            '<button class="ha-term-send" style="padding:9px 18px;border-radius:8px;border:0;background:#238636;color:#fff;font-weight:600;cursor:pointer;font-size:13px;">Çalıştır</button>'
             '</div></div>'
         )
     html_file = FRONTEND_DIR / f"{plugin_type}.html"
@@ -224,9 +232,19 @@ class HyperAreaBackend:
             if tab_id:
                 self.emit_ui("hyperarea:tab_response", {"tabId": tab_id, "func": "loadFolderContents", "payload": packet.get("contents", [])})
 
-        # --- Remote Desktop (real desk.html / desk.js + main.js showConnectionRequest/startScreenShare) ---
+        # --- Remote Desktop (real desk.html / desk.js + KDE Connect-style actionable notification) ---
         elif ptype == "desktop_request":
             self.call_js("showConnectionRequest", sender_uid, sender_name)
+            self.emit_ui("hyperarea:play_sound", {"src": "sounds/default_msg.mp3"})
+            send_actionable_notification(
+                title="HyperArea · Uzak Masaüstü İsteği",
+                body=f"{sender_name} ekranınıza bağlanmak istiyor.",
+                on_accept=lambda u=sender_uid: (
+                    self._send_to_peer(u, {"type": "desktop_accept"}),
+                    self.call_js("startScreenShare", u),
+                ),
+                on_reject=lambda u=sender_uid: self._send_to_peer(u, {"type": "desktop_reject"}),
+            )
         elif ptype == "desktop_accept":
             tab_id = self.active_tabs.get(f"{sender_uid}:desk", "")
             if tab_id:
@@ -236,20 +254,30 @@ class HyperAreaBackend:
             if tab_id:
                 self.emit_ui("hyperarea:tab_response", {"tabId": tab_id, "func": "showError", "payload": {"message": "Uzak masaüstü isteği reddedildi."}})
 
-        # --- Voice / Video Call (real call.html in separate window) ---
+        # --- Voice / Video Call (KDE Connect-style actionable notification + separate call window) ---
         elif ptype == "call_request":
             self.active_call_uid = sender_uid
             remote_user = sender.to_ui_dict() if sender else {"UID": sender_uid, "UserName": sender_name, "IpAddress": ""}
-            self.open_call_window(
-                {
-                    "isIncoming": True,
-                    "remoteUser": remote_user,
-                    "localUserName": self.settings.username,
-                    "camId": self.settings.selected_camera_id,
-                    "micId": self.settings.selected_mic_id,
-                    "spkId": self.settings.selected_speaker_id,
-                },
-                sender_name,
+            init_payload = {
+                "isIncoming": True,
+                "remoteUser": remote_user,
+                "localUserName": self.settings.username,
+                "camId": self.settings.selected_camera_id,
+                "micId": self.settings.selected_mic_id,
+                "spkId": self.settings.selected_speaker_id,
+            }
+            self.open_call_window(init_payload, sender_name)
+            self.emit_ui("hyperarea:play_sound", {"src": "sounds/default_msg.mp3"})
+            send_actionable_notification(
+                title="HyperArea · Gelen Arama",
+                body=f"{sender_name} sizi arıyor...",
+                accept_label="Yanıtla",
+                reject_label="Reddet",
+                on_accept=lambda: app.focus_window("call") if hasattr(app, "focus_window") else app.window.focus(),
+                on_reject=lambda u=sender_uid: (
+                    self._send_to_peer(u, {"type": "call_end"}),
+                    self.close_call_window(),
+                ),
             )
         elif ptype == "call_end":
             if self.active_call_uid == sender_uid:
@@ -291,6 +319,15 @@ class HyperAreaBackend:
             "timestamp": time.strftime("%H:%M"),
         }
         self.call_js("onMessageReceived", sender_uid, msg_obj)
+        sender = self.registry.get(sender_uid)
+        sender_name = sender.UserName if sender else sender_uid
+        self.emit_ui("hyperarea:play_sound", {"src": "sounds/default_msg.mp3"})
+        send_actionable_notification(
+            title="HyperArea · Dosya İsteği",
+            body=f"{sender_name} dosya göndermek istiyor: {names}",
+            on_accept=lambda mid=message_id: self.pending_requests.resolve(mid, True),
+            on_reject=lambda mid=message_id: self.pending_requests.resolve(mid, False),
+        )
 
     def _emit_transfer_progress(self, message_id: str, transferred: int, total: int, progress: int) -> None:
         payload = json.dumps({"transferred": transferred, "total": total, "progress": progress})
@@ -310,7 +347,7 @@ class HyperAreaBackend:
                         {
                             "tabId": tab_id,
                             "func": "loadProfileDetails",
-                            "payload": {"UserName": target.UserName, "UID": target.UID, "IpAddress": target.IpAddress},
+                            "payload": {"username": target.UserName, "uid": target.UID, "ip": target.IpAddress},
                         },
                     )
                 threading.Thread(

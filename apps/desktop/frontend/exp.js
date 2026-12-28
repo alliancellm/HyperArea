@@ -154,9 +154,49 @@ class FileExplorer {
     navigateBack() { if (this.state.historyStack.length === 0) return; this.state.forwardStack.push(this.state.currentPath); this.updatePath(this.state.historyStack.pop(), true); }
     navigateForward() { if (this.state.forwardStack.length === 0) return; this.state.historyStack.push(this.state.currentPath); this.updatePath(this.state.forwardStack.pop(), true); }
     updateNavigationButtons() { this.elements.backPathButton.disabled = this.state.historyStack.length === 0; this.elements.forwardPathButton.disabled = this.state.forwardStack.length === 0; }
-    updateProfileDetails(d) { this.elements.profileUsername.textContent = this.truncate(d.username, 15); this.elements.profileUid.textContent = this.truncate(d.uid, 20); this.elements.profileIp.textContent = d.ip; }
-    renderDrives(drives) { this.elements.diskList.innerHTML = drives.map(drive => { const totalGB = drive.totalSpace / (1024**3); const usedGB = drive.usedSpace / (1024**3); const percent = totalGB > 0 ? (usedGB / totalGB) * 100 : 0; const icon = drive.letter.toUpperCase() === 'C' ? 'img/windows.png' : 'img/hard-drive.png'; return `<div class="disk-item" data-path="${drive.letter}:\\"><img src="${icon}" class="disk-icon" alt="Disk"><div class="disk-details"><div class="disk-name-size"><span>${this.truncate(drive.label, 8) || 'Disk'} (${drive.letter}:)</span><span>${usedGB.toFixed(0)}/${totalGB.toFixed(0)} GB</span></div><div class="disk-progress-bar"><div class="disk-progress" style="width: ${percent}%;"></div></div></div></div>`; }).join(''); this.elements.diskList.addEventListener('click', (e) => { const diskItem = e.target.closest('.disk-item'); if (diskItem) this.updatePath(diskItem.dataset.path); }); }
-    renderExplorer(contents) { this.elements.emptyFolderMessage.style.display = 'none'; this.elements.accessDeniedMessage.style.display = 'none'; if (typeof contents === 'string' && contents.includes("Access to the path")) { this.state.allItems = []; this.elements.accessDeniedMessage.style.display = 'block'; } else if (Array.isArray(contents) && contents.length === 0) { this.state.allItems = []; this.elements.emptyFolderMessage.style.display = 'block'; } else { this.state.allItems = Array.isArray(contents) ? contents : []; } this.clearSelection(); this.renderVisibleItems(); }
+    updateProfileDetails(d) {
+        if (!d) return;
+        this.elements.profileUsername.textContent = this.truncate(d.username || d.UserName || '', 18);
+        this.elements.profileUid.textContent = this.truncate(d.uid || d.UID || '', 22);
+        this.elements.profileIp.textContent = d.ip || d.IpAddress || '';
+    }
+    renderDrives(drives) {
+        if (!Array.isArray(drives)) return;
+        this.elements.diskList.innerHTML = drives.map(drive => {
+            const totalGB = (drive.totalSpace || 0) / (1024**3);
+            const usedGB = (drive.usedSpace || 0) / (1024**3);
+            const percent = totalGB > 0 ? Math.min(100, (usedGB / totalGB) * 100) : 0;
+            const isUnix = typeof drive.letter === 'string' && drive.letter.startsWith('/');
+            const drivePath = isUnix ? drive.letter : `${drive.letter}:\\`;
+            const driveTag = isUnix ? drive.letter : `${drive.letter}:`;
+            const icon = (!isUnix && drive.letter.toUpperCase() === 'C') ? 'img/windows.png' : 'img/hard-drive.png';
+            return `<div class="disk-item" data-path="${drivePath}"><img src="${icon}" class="disk-icon" alt="Disk"><div class="disk-details"><div class="disk-name-size"><span>${this.truncate(drive.label, 14) || 'Disk'} (${driveTag})</span><span>${usedGB.toFixed(0)}/${totalGB.toFixed(0)} GB</span></div><div class="disk-progress-bar"><div class="disk-progress" style="width: ${percent}%;"></div></div></div></div>`;
+        }).join('');
+        this.elements.diskList.onclick = (e) => {
+            const diskItem = e.target.closest('.disk-item');
+            if (diskItem) this.updatePath(diskItem.dataset.path, true);
+        };
+        if (!this.state.currentPath && drives.length > 0) {
+            const first = drives[0];
+            const firstPath = (typeof first.letter === 'string' && first.letter.startsWith('/')) ? first.letter : `${first.letter}:\\`;
+            this.updatePath(firstPath, true);
+        }
+    }
+    renderExplorer(contents) {
+        this.elements.emptyFolderMessage.style.display = 'none';
+        this.elements.accessDeniedMessage.style.display = 'none';
+        if ((typeof contents === 'string' && contents.includes("Access to the path")) || (contents && !Array.isArray(contents) && contents.error)) {
+            this.state.allItems = [];
+            this.elements.accessDeniedMessage.style.display = 'block';
+        } else if (Array.isArray(contents) && contents.length === 0) {
+            this.state.allItems = [];
+            this.elements.emptyFolderMessage.style.display = 'block';
+        } else {
+            this.state.allItems = Array.isArray(contents) ? contents : [];
+        }
+        this.clearSelection();
+        this.renderVisibleItems();
+    }
     
     // DEĞİŞİKLİK 2: Bu metodun tamamı eski "lazy load" mantığıyla güncellendi.
     renderVisibleItems() {

@@ -89,6 +89,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const out = tabContent.querySelector('.ha-term-out');
             const inp = tabContent.querySelector('.ha-term-in');
             const btn = tabContent.querySelector('.ha-term-send');
+            const ctrlCBtn = tabContent.querySelector('.ha-term-ctrlc');
+            const clearBtn = tabContent.querySelector('.ha-term-clear');
             const sendLine = () => {
                 if (!inp) return;
                 const val = inp.value;
@@ -96,8 +98,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 window.callCSharp(tabId, 'terminalInput', val + '\n');
             };
             if (btn) btn.onclick = sendLine;
+            if (ctrlCBtn) ctrlCBtn.onclick = () => window.callCSharp(tabId, 'terminalInput', '\x03');
+            if (clearBtn) clearBtn.onclick = () => { if (out) out.textContent = ''; };
             if (inp) {
-                inp.onkeydown = (e) => { if (e.key === 'Enter') sendLine(); };
+                inp.onkeydown = (e) => {
+                    if (e.key === 'Enter') sendLine();
+                    else if (e.ctrlKey && e.key.toLowerCase() === 'c') {
+                        e.preventDefault();
+                        window.callCSharp(tabId, 'terminalInput', '\x03');
+                    }
+                };
                 setTimeout(() => inp.focus(), 50);
             }
             const onResp = (e) => {
