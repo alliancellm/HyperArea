@@ -355,12 +355,7 @@ class HyperAreaBackend:
                 files = []
                 while self.dropped_files:
                     files.append(self.dropped_files.popleft())
-                if target_uid == self.settings.uid:
-            # Self-chat (Saved Messages): acknowledge cleanly without mutating peer Signal ratchet
-            self.call_js("onSendMessageStatus", True, msg_id)
-            return
-
-        target = self.registry.get(target_uid)
+                target = self.registry.get(target_uid)
                 if not target:
                     self.call_js("fileUploadComplete", msg_id, False, json.dumps("Hedef cihaz bulunamadı."))
                     return {"ok": False}
