@@ -214,15 +214,20 @@ document.addEventListener('DOMContentLoaded', () => {
             async acceptCall() {
                 this.uiLogger.info("Kullanıcı 'Aramayı Kabul Et' butonuna tıkladı.");
                 if (!this.state.pendingOffer) {
-                    this.rtcLogger.error("Arama kabul edilemedi: Bekleyen bir 'offer' bulunamadı.");
-                    this.showToast("Arama bilgileri alınamadı, bağlantı kurulamıyor.", "error");
+                    this.rtcLogger.info("Offer henüz ulaşmadı; gelir gelmez otomatik kabul edilecek.");
+                    this.state.autoAcceptOnOffer = true;
+                    this.updateUiForState('CONNECTING');
                     return;
                 }
+                this.state.autoAcceptOnOffer = false;
                 this.updateUiForState('CONNECTING');
                 this.state.isAcceptingOffer = true;
                 try {
                     this.rtcLogger.info("Gelen 'offer' kabul ediliyor...");
                     await this.createPeerConnection(true);
+                    if (!this.state.peerConnection) {
+                        throw new Error("RTCPeerConnection oluşturulamadı (WebKitGTK WebRTC kapalı).");
+                    }
                     await this.state.peerConnection.setRemoteDescription(new RTCSessionDescription(this.state.pendingOffer.offer));
                     await this.flushPendingCandidates();
                     const answer = await this.state.peerConnection.createAnswer();
@@ -255,6 +260,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     } else {
                         this.state.pendingOffer = signal;
                         this.rtcLogger.info("Gelen 'offer' `pendingOffer` olarak başarıyla kaydedildi.");
+                        if (this.state.autoAcceptOnOffer) {
+                            this.state.autoAcceptOnOffer = false;
+                            await this.acceptCall();
+                        }
                     }
                 } catch (e) { this.rtcLogger.error("'Offer' işlenemedi", e); }
             }
@@ -421,13 +430,14 @@ document.addEventListener('DOMContentLoaded', () => {
                     this.rtcLogger.warn("Mevcut bir `peerConnection` varken yenisi oluşturulmaya çalışıldı.");
                     return;
                 }
-                if (typeof RTCPeerConnection === 'undefined') {
+                const PeerConn = window.RTCPeerConnection || window.webkitRTCPeerConnection;
+                if (typeof PeerConn === 'undefined') {
                     this.rtcLogger.error("RTCPeerConnection bu WebKitGTK oturumunda etkin değil.");
                     if (this.showToast) this.showToast("WebRTC (RTCPeerConnection) bu WebKitGTK sürümünde etkin değil.", "error");
                     return;
                 }
                 this.rtcLogger.info("Yeni RTCPeerConnection oluşturuluyor.");
-                this.state.peerConnection = new RTCPeerConnection(this.STUN_SERVER);
+                this.state.peerConnection = new PeerConn(this.STUN_SERVER);
                 
                 this.setupDataChannel(isAnswering);
 

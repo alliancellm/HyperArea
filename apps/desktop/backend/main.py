@@ -90,11 +90,67 @@ class HyperAreaBackend:
         self._peer_queues: Dict[str, queue.Queue] = {}
         self._peer_queues_lock = threading.Lock()
 
+    def _ensure_webkit_webrtc(self, win_id: str = "main") -> None:
+        """Force-enable WebKitGTK WebRTC & media_stream settings on Linux regardless of Spectra version."""
+        drv = getattr(app, "driver", None)
+        if drv is None or getattr(drv, "platform", "") != "linux":
+            return
+        wk = getattr(drv, "wk", None)
+        if wk is None:
+            return
+
+        def _apply() -> None:
+            try:
+                import ctypes as C
+                view = getattr(drv, "view", None) if win_id == "main" else (getattr(drv, "_extra", {}).get(win_id) or {}).get("view")
+                if not view:
+                    return
+                get_st = getattr(wk, "webkit_web_view_get_settings", None)
+                if not get_st:
+                    return
+                get_st.restype = C.c_void_p
+                get_st.argtypes = [C.c_void_p]
+                st = get_st(view)
+                if not st:
+                    return
+                for fn_name, val in (
+                    ("webkit_settings_set_enable_webrtc", 1),
+                    ("webkit_settings_set_enable_media_stream", 1),
+                    ("webkit_settings_set_enable_mediasource", 1),
+                    ("webkit_settings_set_enable_webaudio", 1),
+                    ("webkit_settings_set_media_playback_requires_user_gesture", 0),
+                ):
+                    fn = getattr(wk, fn_name, None)
+                    if fn:
+                        fn.restype = None
+                        fn.argtypes = [C.c_void_p, C.c_int]
+                        fn(st, val)
+                get_rtc = getattr(wk, "webkit_settings_get_enable_webrtc", None)
+                rtc_val = None
+                if get_rtc:
+                    get_rtc.restype = C.c_int
+                    get_rtc.argtypes = [C.c_void_p]
+                    rtc_val = int(get_rtc(st))
+                clog.info("PY:WebKit", f"Verified WebKitGTK settings for window={win_id}: enable_webrtc={rtc_val}")
+            except Exception as exc:
+                clog.error("PY:WebKit", f"Failed to enforce WebRTC settings on window={win_id}", exc)
+
+        dispatch = getattr(drv, "dispatch", None)
+        if callable(dispatch):
+            dispatch(_apply)
+
     def call_js(self, fn: str, *args: Any) -> None:
-        app.emit("hyperarea:call", {"fn": fn, "args": list(args)})
+        payload = {"fn": fn, "args": list(args)}
+        try:
+            app.emit("hyperarea:call", payload, window="main")
+        except TypeError:
+            app.emit("hyperarea:call", payload)
 
     def emit_ui(self, event_name: str, payload: dict) -> None:
-        app.emit(event_name, payload)
+        try:
+            app.emit(event_name, payload, window="main")
+        except TypeError:
+            app.emit(event_name, payload)
 
     def open_call_window(self, init_payload: dict, peer_name: str) -> None:
         self.pending_call_init = init_payload
@@ -115,6 +171,7 @@ class HyperAreaBackend:
                     resizable=True,
                     decorations=True,
                 )
+                self._ensure_webkit_webrtc("call")
         else:
             self.call_window_ready = True
             self.emit_ui("hyperarea:open_call_fallback", init_payload)
@@ -335,9 +392,13 @@ class HyperAreaBackend:
         elif ptype == "rtc_signal":
             raw_sig = packet.get("signal", "")
             sig_str = raw_sig if isinstance(raw_sig, str) else json.dumps(raw_sig)
+            sig_obj: dict | None = None
             sig_type = ""
             try:
-                sig_type = str(json.loads(sig_str).get("type", ""))
+                parsed = json.loads(sig_str)
+                if isinstance(parsed, dict):
+                    sig_obj = parsed
+                    sig_type = str(parsed.get("type", ""))
             except Exception:
                 pass
             if sig_type and sig_type != "candidate":
@@ -345,12 +406,16 @@ class HyperAreaBackend:
             desk_tab_id = self.active_tabs.get(f"{sender_uid}:desk", "")
             if self.active_call_uid == sender_uid:
                 self.deliver_call_signal(sender_uid, sig_str)
-            elif sig_type in ("offer", "answer", "call-reject", "call-end", "media-state-update") and not desk_tab_id:
-                self.deliver_call_signal(sender_uid, sig_str)
             elif desk_tab_id:
                 self.emit_ui("hyperarea:tab_response", {"tabId": desk_tab_id, "func": "RtcSignalRelay", "payload": sig_str})
+            elif sig_obj is not None and ("sdp" in sig_obj or sig_type == "candidate"):
+                # Remote Desktop host (main.js) receiving viewer's answer / ICE candidates
+                sig_obj.setdefault("from", sender_uid)
+                self.call_js("receiveSignal", json.dumps(sig_obj))
+            elif sig_type in ("offer", "answer", "call-reject", "call-end", "media-state-update"):
+                self.deliver_call_signal(sender_uid, sig_str)
             else:
-                self.call_js("handleRtcSignal", sig_str)
+                self.call_js("receiveSignal", sig_str)
 
         # --- Remote Terminal (Linux PTY -> tab.html 'term' tab) ---
         elif ptype == "terminal_start":
@@ -459,6 +524,7 @@ class HyperAreaBackend:
 
     def handle_command(self, command: str, arg: str = "", arg2: str = "", arg3: str = "") -> dict:
         if command == "cefIsReady":
+            self._ensure_webkit_webrtc("main")
             self.join_self()
             self._send_network_interfaces()
             self.call_js("loadPersonalInfo", self.settings.username, self.settings.about, self.settings.uid)

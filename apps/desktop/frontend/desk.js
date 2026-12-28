@@ -5,6 +5,7 @@ class RemoteDesktop {
         this.container = container;
         this.tabId = tabId;
         this.peerConnection = null;
+        this.pendingCandidates = [];
         this.iceServers = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
         
         this.initDOMElements();
@@ -25,8 +26,8 @@ class RemoteDesktop {
     handleCSharpResponse(e) {
         const { func, payload } = e.detail;
         switch (func) {
-            case 'RemoteDesktopAccepted': this.startRtcConnection(true); break;
-            case 'RtcSignalRelay': this.handleSignalingData(JSON.parse(payload)); break;
+            case 'RemoteDesktopAccepted': this.startRtcConnection(false); break;
+            case 'RtcSignalRelay': this.handleSignalingData(typeof payload === 'string' ? JSON.parse(payload) : payload); break;
             case 'showError':
                 this.statusText.textContent = `Hata: ${payload.message}`;
                 this.statusOverlay.style.display = 'flex';
@@ -64,17 +65,26 @@ class RemoteDesktop {
     // --- WebRTC ve Sinyalleşme ---
     async startRtcConnection(isOfferer) {
         if (this.peerConnection) return;
-        if (typeof RTCPeerConnection === 'undefined') {
+        const PeerConn = window.RTCPeerConnection || window.webkitRTCPeerConnection;
+        if (typeof PeerConn === 'undefined') {
             this.statusText.textContent = "Bu WebKitGTK sürümünde WebRTC (RTCPeerConnection) etkin değil.";
             this.statusOverlay.style.display = 'flex';
             return;
         }
         this.statusText.textContent = "Bağlantı Kuruluyor...";
-        this.peerConnection = new RTCPeerConnection(this.iceServers);
+        this.peerConnection = new PeerConn(this.iceServers);
 
         this.peerConnection.onicecandidate = event => {
             if (event.candidate) {
-                const signal = { type: 'candidate', candidate: event.candidate };
+                const c = event.candidate;
+                const signal = {
+                    type: 'candidate',
+                    candidate: {
+                        candidate: c.candidate,
+                        sdpMid: c.sdpMid,
+                        sdpMLineIndex: c.sdpMLineIndex
+                    }
+                };
                 this.callCSharp('relaySignal', JSON.stringify(signal));
             }
         };
@@ -117,7 +127,11 @@ class RemoteDesktop {
             }
 
             if (signal.sdp) {
-                await this.peerConnection.setRemoteDescription(new RTCSessionDescription(signal));
+                await this.peerConnection.setRemoteDescription(new RTCSessionDescription({ type: signal.type, sdp: signal.sdp }));
+                while (this.pendingCandidates.length > 0) {
+                    const cand = this.pendingCandidates.shift();
+                    try { await this.peerConnection.addIceCandidate(new RTCIceCandidate(cand)); } catch (_) {}
+                }
                 if (signal.type === 'offer') {
                     const answer = await this.peerConnection.createAnswer();
                     await this.peerConnection.setLocalDescription(answer);
@@ -125,7 +139,11 @@ class RemoteDesktop {
                     this.callCSharp('relaySignal', JSON.stringify(answerSignal));
                 }
             } else if (signal.candidate) {
-                await this.peerConnection.addIceCandidate(new RTCIceCandidate(signal.candidate));
+                if (!this.peerConnection.remoteDescription) {
+                    this.pendingCandidates.push(signal.candidate);
+                } else {
+                    await this.peerConnection.addIceCandidate(new RTCIceCandidate(signal.candidate));
+                }
             }
         } catch (error) {
             console.error("Sinyal işlenirken hata:", error);

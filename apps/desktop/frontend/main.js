@@ -755,6 +755,8 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
+        window.handleRtcSignal = window.receiveSignal;
+
         function createPeerConnectionForDesk(remoteUserUID) {
             const pc = new RTCPeerConnection({
                 iceServers: [{
