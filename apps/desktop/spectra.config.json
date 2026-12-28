@@ -10,6 +10,22 @@
     "width": 1180,
     "height": 760
   },
+  "tray": {
+    "enabled": true,
+    "close_to_tray": true,
+    "tooltip": "HyperArea",
+    "icon": "res://logo.png",
+    "menu": [
+      { "id": "show", "label": "HyperArea'yı Göster" },
+      { "separator": true },
+      { "id": "quit", "label": "Çıkış" }
+    ]
+  },
+  "notifications": {
+    "enabled": true,
+    "polyfill": true,
+    "focus_on_click": true
+  },
   "frontend": {
     "dir": "frontend",
     "types_out": null,

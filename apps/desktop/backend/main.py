@@ -42,6 +42,8 @@ class HyperAreaBackend:
         self.active_tabs: Dict[str, str] = {}
         self.active_call_uid: str | None = None
         self._last_notify_at: float = 0.0
+        self.window_focused: bool = True
+        self.window_hidden: bool = False
 
         self.discovery: DiscoveryManager | None = None
         self.tcp_server: TcpMessageServer | None = None
@@ -308,6 +310,9 @@ class HyperAreaBackend:
             return {"ok": True}
 
         if command == "notify":
+            # Only notify when window is unfocused or minimized/hidden in system tray (matches C# Main.cs)
+            if self.window_focused and not self.window_hidden:
+                return {"ok": True, "suppressed": True}
             now = time.monotonic()
             if now - self._last_notify_at >= 1.5:
                 self._last_notify_at = now
@@ -316,6 +321,7 @@ class HyperAreaBackend:
                     app.notify(title, arg or "", tag=f"hyperarea-msg-{title}")
                 except Exception:
                     pass
+                self.emit_ui("hyperarea:play_sound", {"src": "sounds/default_msg.mp3"})
             return {"ok": True}
 
         if command == "showDevTools":
@@ -544,8 +550,60 @@ backend = HyperAreaBackend()
 
 
 @app.on_bootstrap
-def _bootstrap(_ctx: Any) -> None:
+def _bootstrap(ctx: Any) -> None:
+    if not ctx.single_instance():
+        ctx.abort("HyperArea zaten çalışıyor.")
+        return
     backend.start()
+
+
+@app.on("window_focus")
+def _on_window_focus(payload: Any) -> None:
+    focused = bool(payload.get("focused", False)) if isinstance(payload, dict) else bool(payload)
+    backend.window_focused = focused
+    if focused:
+        backend.window_hidden = False
+
+
+@app.on("window-hidden")
+def _on_window_hidden(_payload: Any = None) -> None:
+    backend.window_hidden = True
+    backend.window_focused = False
+    try:
+        app.notify("HyperArea", "Sistem tepsisinde çalışıyor.", tag="hyperarea-tray")
+    except Exception:
+        pass
+
+
+@app.on("second-instance")
+def _on_second_instance(_payload: Any = None) -> None:
+    backend.window_hidden = False
+    backend.window_focused = True
+    app.window.show()
+    app.window.focus()
+
+
+@app.on("notification-click")
+def _on_notification_click(_payload: Any = None) -> None:
+    backend.window_hidden = False
+    backend.window_focused = True
+    app.window.show()
+    app.window.focus()
+
+
+@app.on("tray")
+def _on_tray(payload: Any) -> None:
+    if not isinstance(payload, dict):
+        return
+    ev = payload.get("event")
+    item_id = payload.get("id")
+    if item_id == "quit":
+        app.quit()
+    elif item_id == "show" or ev in ("click", "activate", "double-click"):
+        backend.window_hidden = False
+        backend.window_focused = True
+        app.window.show()
+        app.window.focus()
 
 
 @app.on_shutdown

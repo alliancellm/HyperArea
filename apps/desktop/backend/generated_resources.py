@@ -1,6 +1,6 @@
 """⚠ OTO-ÜRETİLEN (resource watcher). Elle düzenlemeyin."""
 
 class Resources:
-    pass
+    LOGO_PNG = "res://logo.png"
 
-ALL = ()
+ALL = ('res://logo.png',)

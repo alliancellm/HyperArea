@@ -42,18 +42,46 @@
     },
   };
 
-  // Top-level main window callback dispatcher
-  if (window.parent === window && window.__spectra__ && typeof window.__spectra__.listen === "function") {
-    window.__spectra__.listen("hyperarea:call", function (payload) {
-      if (!payload || !payload.fn) return;
-      const fn = window[payload.fn];
-      if (typeof fn === "function") {
-        try {
-          fn.apply(window, Array.isArray(payload.args) ? payload.args : []);
-        } catch (err) {
-          console.error("[hyperarea-bridge] callback error in " + payload.fn, err);
-        }
-      }
+  // Top-level main window callback dispatcher, focus tracker & notification sound
+  if (window.parent === window && window.__spectra__) {
+    const sp = window.__spectra__;
+
+    function reportFocus(focused) {
+      try {
+        sp.emit("window_focus", { focused: !!focused && document.visibilityState === "visible" });
+      } catch (_) {}
+    }
+
+    window.addEventListener("focus", () => reportFocus(true));
+    window.addEventListener("blur", () => reportFocus(false));
+    document.addEventListener("visibilitychange", () => {
+      reportFocus(document.visibilityState === "visible" && document.hasFocus());
     });
+    window.addEventListener("DOMContentLoaded", () => {
+      reportFocus(document.hasFocus());
+    });
+
+    if (typeof sp.listen === "function") {
+      sp.listen("hyperarea:call", function (payload) {
+        if (!payload || !payload.fn) return;
+        const fn = window[payload.fn];
+        if (typeof fn === "function") {
+          try {
+            fn.apply(window, Array.isArray(payload.args) ? payload.args : []);
+          } catch (err) {
+            console.error("[hyperarea-bridge] callback error in " + payload.fn, err);
+          }
+        }
+      });
+
+      sp.listen("hyperarea:play_sound", function (payload) {
+        try {
+          const src = (payload && payload.src) || "sounds/default_msg.mp3";
+          const audio = new Audio(src);
+          audio.volume = 0.7;
+          audio.play().catch(() => {});
+        } catch (_) {}
+      });
+    }
   }
 })();
