@@ -83,24 +83,31 @@ class HyperAreaBackend:
 
     def open_call_window(self, init_payload: dict, peer_name: str) -> None:
         self.pending_call_init = init_payload
-        if "call" in app.list_windows():
-            app.focus_window("call")
-            app.emit("hyperarea:call_init", init_payload, window="call")
+        if hasattr(app, "open_window"):
+            open_wins = app.list_windows() if hasattr(app, "list_windows") else []
+            if "call" in open_wins:
+                if hasattr(app, "focus_window"):
+                    app.focus_window("call")
+                app.emit("hyperarea:call_init", init_payload, window="call")
+            else:
+                app.open_window(
+                    "call",
+                    "call.html",
+                    title=f"HyperArea Arama · {peer_name}",
+                    width=960,
+                    height=640,
+                    resizable=True,
+                    decorations=True,
+                )
         else:
-            app.open_window(
-                "call",
-                "call.html",
-                title=f"HyperArea Arama · {peer_name}",
-                width=960,
-                height=640,
-                resizable=True,
-                decorations=True,
-            )
+            self.emit_ui("hyperarea:open_call_fallback", init_payload)
 
     def close_call_window(self) -> None:
         self.active_call_uid = None
         self.pending_call_init = None
-        app.close_window("call")
+        if hasattr(app, "close_window"):
+            app.close_window("call")
+        self.emit_ui("hyperarea:close_call_fallback", {})
 
     def start(self) -> None:
         self.discovery = DiscoveryManager(self.settings, self.public_bundle, self.registry)
@@ -236,7 +243,10 @@ class HyperAreaBackend:
             raw_sig = packet.get("signal", "")
             sig_str = raw_sig if isinstance(raw_sig, str) else json.dumps(raw_sig)
             if self.active_call_uid == sender_uid:
-                app.emit("hyperarea:call_signal", {"uid": sender_uid, "signal": sig_str}, window="call")
+                if hasattr(app, "open_window"):
+                    app.emit("hyperarea:call_signal", {"uid": sender_uid, "signal": sig_str}, window="call")
+                else:
+                    self.emit_ui("hyperarea:call_signal_fallback", {"uid": sender_uid, "signal": sig_str})
             else:
                 tab_id = self.active_tabs.get(f"{sender_uid}:desk", "")
                 if tab_id:

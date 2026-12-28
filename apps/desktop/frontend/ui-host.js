@@ -91,4 +91,64 @@
       }
     });
   });
+
+  // Fallback embedded call host for Spectra < 0.6.0 (without multi-window)
+  let callFallbackBox = null;
+  let callFallbackFrame = null;
+
+  function closeFallbackCall() {
+    if (callFallbackBox) {
+      callFallbackBox.style.display = "none";
+      callFallbackBox.innerHTML = "";
+    }
+    callFallbackFrame = null;
+  }
+
+  sp.listen("hyperarea:open_call_fallback", function (pl) {
+    if (!pl) return;
+    if (!callFallbackBox) {
+      callFallbackBox = document.createElement("div");
+      callFallbackBox.id = "hyper-call-fallback";
+      callFallbackBox.style.cssText =
+        "display:flex;position:fixed;top:36px;left:0;right:0;bottom:0;z-index:9500;background:#000;flex-direction:column;";
+      document.body.appendChild(callFallbackBox);
+    }
+    callFallbackBox.innerHTML = "";
+    callFallbackBox.style.display = "flex";
+
+    const bar = document.createElement("div");
+    bar.style.cssText =
+      "height:34px;background:#181a20;color:#e2e8f0;display:flex;align-items:center;justify-content:space-between;padding:0 12px;font:12px system-ui,sans-serif;border-bottom:1px solid #2a2f3d;";
+    bar.innerHTML = `
+      <button id="ha-call-back" style="background:#e5484d;color:#fff;border:0;border-radius:5px;padding:4px 12px;cursor:pointer;font-size:12px;">← Aramayı Kapat</button>
+      <span style="opacity:.75;">HyperArea Arama</span>
+      <span></span>`;
+    bar.querySelector("#ha-call-back").onclick = function () {
+      sp.invoke("process_command", { command: "hangUp", arg: "", arg2: "", arg3: "" }).catch(() => {});
+      closeFallbackCall();
+    };
+    callFallbackBox.appendChild(bar);
+
+    callFallbackFrame = document.createElement("iframe");
+    callFallbackFrame.src = "call.html";
+    callFallbackFrame.allow = "camera; microphone; display-capture; autoplay";
+    callFallbackFrame.style.cssText = "flex:1;width:100%;border:0;";
+    callFallbackFrame.onload = function () {
+      const cw = callFallbackFrame.contentWindow;
+      if (cw && typeof cw.initializeUI === "function") {
+        const rUserStr = typeof pl.remoteUser === "string" ? pl.remoteUser : JSON.stringify(pl.remoteUser || {});
+        cw.initializeUI(!!pl.isIncoming, rUserStr, pl.localUserName || "", pl.camId || "", pl.micId || "", pl.spkId || "");
+      }
+    };
+    callFallbackBox.appendChild(callFallbackFrame);
+  });
+
+  sp.listen("hyperarea:call_signal_fallback", function (pl) {
+    if (!pl || !callFallbackFrame || !callFallbackFrame.contentWindow) return;
+    if (typeof callFallbackFrame.contentWindow.receiveSignal === "function") {
+      callFallbackFrame.contentWindow.receiveSignal(typeof pl.signal === "string" ? pl.signal : JSON.stringify(pl.signal));
+    }
+  });
+
+  sp.listen("hyperarea:close_call_fallback", closeFallbackCall);
 })();
