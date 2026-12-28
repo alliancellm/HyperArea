@@ -64,6 +64,7 @@ class HyperAreaBackend:
         # Maps (uid, plugin_type) -> tab_id for delivering responses to tab.html
         self.active_tabs: Dict[str, str] = {}
         self.active_call_uid: str | None = None
+        self.pending_call_init: dict | None = None
         self._last_notify_at: float = 0.0
         self.window_focused: bool = True
         self.window_hidden: bool = False
@@ -79,6 +80,27 @@ class HyperAreaBackend:
 
     def emit_ui(self, event_name: str, payload: dict) -> None:
         app.emit(event_name, payload)
+
+    def open_call_window(self, init_payload: dict, peer_name: str) -> None:
+        self.pending_call_init = init_payload
+        if "call" in app.list_windows():
+            app.focus_window("call")
+            app.emit("hyperarea:call_init", init_payload, window="call")
+        else:
+            app.open_window(
+                "call",
+                "call.html",
+                title=f"HyperArea Arama · {peer_name}",
+                width=960,
+                height=640,
+                resizable=True,
+                decorations=True,
+            )
+
+    def close_call_window(self) -> None:
+        self.active_call_uid = None
+        self.pending_call_init = None
+        app.close_window("call")
 
     def start(self) -> None:
         self.discovery = DiscoveryManager(self.settings, self.public_bundle, self.registry)
@@ -190,12 +212,11 @@ class HyperAreaBackend:
             if tab_id:
                 self.emit_ui("hyperarea:tab_response", {"tabId": tab_id, "func": "showError", "payload": {"message": "Uzak masaüstü isteği reddedildi."}})
 
-        # --- Voice / Video Call (real call.html / call.js) ---
+        # --- Voice / Video Call (real call.html in separate window) ---
         elif ptype == "call_request":
             self.active_call_uid = sender_uid
             remote_user = sender.to_ui_dict() if sender else {"UID": sender_uid, "UserName": sender_name, "IpAddress": ""}
-            self.emit_ui(
-                "hyperarea:open_call",
+            self.open_call_window(
                 {
                     "isIncoming": True,
                     "remoteUser": remote_user,
@@ -204,24 +225,23 @@ class HyperAreaBackend:
                     "micId": self.settings.selected_mic_id,
                     "spkId": self.settings.selected_speaker_id,
                 },
+                sender_name,
             )
         elif ptype == "call_end":
             if self.active_call_uid == sender_uid:
-                self.active_call_uid = None
-                self.emit_ui("hyperarea:close_call", {})
+                self.close_call_window()
 
-        # --- WebRTC Signaling Relay (shared by call.html and desk.html) ---
+        # --- WebRTC Signaling Relay (shared by call.html window and desk.html) ---
         elif ptype == "rtc_signal":
             raw_sig = packet.get("signal", "")
             sig_str = raw_sig if isinstance(raw_sig, str) else json.dumps(raw_sig)
             if self.active_call_uid == sender_uid:
-                self.emit_ui("hyperarea:call_signal", {"uid": sender_uid, "signal": sig_str})
+                app.emit("hyperarea:call_signal", {"uid": sender_uid, "signal": sig_str}, window="call")
             else:
                 tab_id = self.active_tabs.get(f"{sender_uid}:desk", "")
                 if tab_id:
                     self.emit_ui("hyperarea:tab_response", {"tabId": tab_id, "func": "RtcSignalRelay", "payload": sig_str})
                 else:
-                    # Host side (main.js screen share receiver)
                     self.call_js("handleRtcSignal", sig_str)
 
         # --- Remote Terminal (Linux PTY -> tab.html 'term' tab) ---
@@ -495,15 +515,14 @@ class HyperAreaBackend:
             threading.Thread(target=self._send_to_peer, args=(arg, {"type": "desktop_reject"}), daemon=True).start()
             return {"ok": True}
 
-        # --- Real Voice / Video Call (call.html) ---
+        # --- Real Voice / Video Call (separate native window) ---
         if command in ("requestCall", "retryCall"):
             target = self.registry.get(arg)
             if not target:
                 self.call_js("showToast", "Aranacak cihaz bulunamadı.", "error")
                 return {"ok": False}
             self.active_call_uid = arg
-            self.emit_ui(
-                "hyperarea:open_call",
+            self.open_call_window(
                 {
                     "isIncoming": False,
                     "remoteUser": target.to_ui_dict(),
@@ -512,6 +531,7 @@ class HyperAreaBackend:
                     "micId": self.settings.selected_mic_id,
                     "spkId": self.settings.selected_speaker_id,
                 },
+                target.UserName,
             )
             threading.Thread(target=self._send_to_peer, args=(arg, {"type": "call_request"}), daemon=True).start()
             return {"ok": True}
@@ -519,9 +539,8 @@ class HyperAreaBackend:
         if command == "hangUp":
             if self.active_call_uid:
                 uid = self.active_call_uid
-                self.active_call_uid = None
                 threading.Thread(target=self._send_to_peer, args=(uid, {"type": "call_end"}), daemon=True).start()
-            self.emit_ui("hyperarea:close_call", {})
+            self.close_call_window()
             return {"ok": True}
 
         if command == "sendRtcData":
@@ -599,6 +618,12 @@ def _on_window_focus(payload: Any) -> None:
     backend.window_focused = focused
     if focused:
         backend.window_hidden = False
+
+
+@app.on("call_window_ready")
+def _on_call_window_ready(_payload: Any = None) -> None:
+    if backend.pending_call_init:
+        app.emit("hyperarea:call_init", backend.pending_call_init, window="call")
 
 
 @app.on("window-hidden")

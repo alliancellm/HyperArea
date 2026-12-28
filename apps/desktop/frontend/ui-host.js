@@ -1,5 +1,6 @@
 /* HyperArea Native HTML UI Host + Custom Titlebar Controller
- * Embeds the real call.html and tab.html (which hosts exp.html, desk.html & term) below the custom titlebar.
+ * Manages custom titlebar controls and the embedded tab.html host (exp.html, desk.html, term).
+ * Call UI (call.html) opens as a separate native Spectra window.
  */
 (function () {
   "use strict";
@@ -17,8 +18,6 @@
     if (closeBtn) closeBtn.onclick = () => sp.invoke("window.close").catch(() => {});
   });
 
-  let callContainer = null;
-  let callFrame = null;
   let tabsContainer = null;
   let tabsFrame = null;
   let tabsReady = false;
@@ -68,64 +67,6 @@
       pendingTabCalls.push(() => fn(tabsFrame.contentWindow));
     }
   }
-
-  function openCallHost(initData) {
-    if (!callContainer) {
-      callContainer = document.createElement("div");
-      callContainer.id = "hyper-call-host";
-      callContainer.style.cssText = "position:fixed;top:36px;left:0;right:0;bottom:0;z-index:9500;background:#000;";
-      document.body.appendChild(callContainer);
-    }
-    callContainer.innerHTML = "";
-    callContainer.style.display = "block";
-
-    callFrame = document.createElement("iframe");
-    callFrame.src = "call.html";
-    callFrame.allow = "camera; microphone; display-capture; autoplay";
-    callFrame.style.cssText = "width:100%;height:100%;border:0;";
-    callFrame.onload = function () {
-      const cw = callFrame.contentWindow;
-      if (cw && typeof cw.initializeUI === "function") {
-        // call.js calls JSON.parse(initialData.rUser), so remoteUser MUST be a JSON string
-        const rUserStr = typeof initData.remoteUser === "string"
-          ? initData.remoteUser
-          : JSON.stringify(initData.remoteUser || {});
-        cw.initializeUI(
-          !!initData.isIncoming,
-          rUserStr,
-          initData.localUserName || "",
-          initData.camId || "",
-          initData.micId || "",
-          initData.spkId || ""
-        );
-      }
-    };
-    callContainer.appendChild(callFrame);
-  }
-
-  function closeCallHost() {
-    if (callContainer) {
-      callContainer.style.display = "none";
-      callContainer.innerHTML = "";
-    }
-    callFrame = null;
-  }
-
-  sp.listen("hyperarea:open_call", function (pl) {
-    if (pl) openCallHost(pl);
-  });
-
-  sp.listen("hyperarea:call_signal", function (pl) {
-    if (!pl || !callFrame || !callFrame.contentWindow) return;
-    if (typeof callFrame.contentWindow.receiveSignal === "function") {
-      const msg = typeof pl.signal === "string" ? pl.signal : JSON.stringify(pl.signal);
-      callFrame.contentWindow.receiveSignal(msg);
-    }
-  });
-
-  sp.listen("hyperarea:close_call", function () {
-    closeCallHost();
-  });
 
   sp.listen("hyperarea:open_tab", function (pl) {
     if (!pl) return;

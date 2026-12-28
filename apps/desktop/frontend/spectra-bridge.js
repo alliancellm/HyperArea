@@ -42,24 +42,33 @@
     },
   };
 
-  // Top-level main window callback dispatcher, focus tracker & notification sound
+  // Top-level window dispatcher (index.html OR standalone call.html window)
   if (window.parent === window && window.__spectra__) {
     const sp = window.__spectra__;
+    const isCallWindow = /\/call\.html(\?|#|$)/i.test(window.location.pathname || window.location.href);
 
-    function reportFocus(focused) {
-      try {
-        sp.emit("window_focus", { focused: !!focused && document.visibilityState === "visible" });
-      } catch (_) {}
+    if (!isCallWindow) {
+      function reportFocus(focused) {
+        try {
+          sp.emit("window_focus", { focused: !!focused && document.visibilityState === "visible" });
+        } catch (_) {}
+      }
+
+      window.addEventListener("focus", () => reportFocus(true));
+      window.addEventListener("blur", () => reportFocus(false));
+      document.addEventListener("visibilitychange", () => {
+        reportFocus(document.visibilityState === "visible" && document.hasFocus());
+      });
+      window.addEventListener("DOMContentLoaded", () => {
+        reportFocus(document.hasFocus());
+      });
+    } else {
+      window.addEventListener("DOMContentLoaded", () => {
+        setTimeout(() => {
+          try { sp.emit("call_window_ready", {}); } catch (_) {}
+        }, 80);
+      });
     }
-
-    window.addEventListener("focus", () => reportFocus(true));
-    window.addEventListener("blur", () => reportFocus(false));
-    document.addEventListener("visibilitychange", () => {
-      reportFocus(document.visibilityState === "visible" && document.hasFocus());
-    });
-    window.addEventListener("DOMContentLoaded", () => {
-      reportFocus(document.hasFocus());
-    });
 
     if (typeof sp.listen === "function") {
       sp.listen("hyperarea:call", function (payload) {
@@ -72,6 +81,27 @@
             console.error("[hyperarea-bridge] callback error in " + payload.fn, err);
           }
         }
+      });
+
+      sp.listen("hyperarea:call_init", function (pl) {
+        if (!pl || typeof window.initializeUI !== "function") return;
+        const rUserStr = typeof pl.remoteUser === "string"
+          ? pl.remoteUser
+          : JSON.stringify(pl.remoteUser || {});
+        window.initializeUI(
+          !!pl.isIncoming,
+          rUserStr,
+          pl.localUserName || "",
+          pl.camId || "",
+          pl.micId || "",
+          pl.spkId || ""
+        );
+      });
+
+      sp.listen("hyperarea:call_signal", function (pl) {
+        if (!pl || typeof window.receiveSignal !== "function") return;
+        const msg = typeof pl.signal === "string" ? pl.signal : JSON.stringify(pl.signal);
+        window.receiveSignal(msg);
       });
 
       sp.listen("hyperarea:play_sound", function (payload) {

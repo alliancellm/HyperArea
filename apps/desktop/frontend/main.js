@@ -600,6 +600,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         window.startScreenShare = async function(targetUID) {
             appLogger.info(`Ekran paylaşım isteği alındı. Hedef: ${targetUID}`);
+            if (typeof RTCPeerConnection === 'undefined') {
+                appLogger.error("RTCPeerConnection bu WebKitGTK oturumunda etkin değil.");
+                showToast("Ekran paylaşımı için Spectra WebKitGTK'da WebRTC etkinleştirilmeli.", "error");
+                return;
+            }
 
             const pc = new RTCPeerConnection({
                 iceServers: [],
