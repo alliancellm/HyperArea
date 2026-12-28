@@ -12,6 +12,45 @@
     return sp;
   }
 
+  // --- Centralized silent JS error capture (no blocking UI overlays) ---
+  const _pageName = (window.location.pathname || "index.html").split("/").pop() || "index.html";
+  function _sendCentralLog(level, source, message, detail) {
+    try {
+      const sp = window.__spectra__ || (window.parent && window.parent !== window && window.parent.__spectra__);
+      if (sp && typeof sp.emit === "function") {
+        sp.emit("central_log", {
+          level: level || "ERROR",
+          page: _pageName,
+          source: source || "UI",
+          message: String(message == null ? "" : message),
+          detail: detail ? String(detail).slice(0, 1200) : "",
+        });
+      }
+    } catch (_) {}
+  }
+
+  window.addEventListener("error", function (e) {
+    _sendCentralLog("ERROR", "window.error", e.message || "Uncaught error", (e.filename || "") + ":" + (e.lineno || 0));
+    // Suppress Spectra dev overlay popup on UI
+    const ov = document.getElementById("__fw_overlay");
+    if (ov) ov.remove();
+  }, true);
+
+  window.addEventListener("unhandledrejection", function (e) {
+    const r = e.reason;
+    _sendCentralLog("ERROR", "unhandledrejection", (r && r.message) || String(r), r && r.stack ? r.stack : "");
+    e.preventDefault();
+    const ov = document.getElementById("__fw_overlay");
+    if (ov) ov.remove();
+  }, true);
+
+  // Periodically remove any Spectra dev error overlay if injected before our handler
+  const _origConsoleError = console.error.bind(console);
+  console.error = function (...args) {
+    _sendCentralLog("ERROR", "console.error", args.map((a) => (typeof a === "object" ? (a && a.message) || String(a) : String(a))).join(" "), "");
+    return _origConsoleError(...args);
+  };
+
   const bridgeImpl = {
     processCommand: function (command, arg, arg2, arg3) {
       return getSpectra().invoke("process_command", {

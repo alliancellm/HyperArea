@@ -13,6 +13,7 @@ from typing import Any, Deque, Dict, List
 
 from spectra import App
 
+from central_logger import clog
 from config import AppSettings, get_data_dir
 from discovery import DeviceInfo, DeviceRegistry, DiscoveryManager
 from file_transfer import FileTransferServer, PendingRequestManager, send_files_to_peer
@@ -158,7 +159,8 @@ class HyperAreaBackend:
         )
         self.unified_server.start()
 
-        app.log(f"[HyperArea] Signal Protocol ready | IP={self.discovery.local_ip} | UID={self.settings.uid}")
+        app.log(f"[HyperArea] Signal Protocol ready | IP={self.discovery.local_ip} | UID={self.settings.uid} | Log={clog.log_path}")
+        clog.info("PY:Boot", f"Started HyperArea IP={self.discovery.local_ip} UID={self.settings.uid}")
 
     def stop(self) -> None:
         self.pty_manager.close_all()
@@ -205,7 +207,7 @@ class HyperAreaBackend:
             original_msg = json.loads(plaintext.decode("utf-8"))
             self.call_js("onMessageReceived", from_uid, original_msg)
         except Exception as exc:
-            app.log(f"[HyperArea] Signal decrypt failed: {exc}")
+            clog.error("PY:Signal", "Incoming TCP Signal decrypt failed", exc)
 
     def _on_pty_output(self, requester_uid: str, output_text: str) -> None:
         self._send_to_peer(requester_uid, {"type": "terminal_output", "data": output_text})
@@ -552,6 +554,7 @@ class HyperAreaBackend:
                     daemon=True,
                 ).start()
             except Exception as exc:
+                clog.error("PY:FileTransfer", "initiateSendFile failed", exc)
                 self.call_js("showToast", f"Dosya gönderilemedi: {exc}", "error")
             return {"ok": True}
 
@@ -685,6 +688,22 @@ class HyperAreaBackend:
             return {"ok": True}
 
         if command == "logBatch":
+            try:
+                entries = json.loads(arg) if arg else []
+                if isinstance(entries, list):
+                    for entry in entries:
+                        if isinstance(entry, dict):
+                            lvl = str(entry.get("level", "INFO")).upper()
+                            if lvl in ("ERROR", "WARN", "WARNING", "FATAL"):
+                                clog.log_js(
+                                    lvl,
+                                    "main.html",
+                                    str(entry.get("module", "Logger")),
+                                    str(entry.get("message", "")),
+                                    json.dumps(entry.get("data"), ensure_ascii=False) if entry.get("data") is not None else "",
+                                )
+            except Exception as exc:
+                clog.error("PY:LogBatch", "Failed to parse JS logBatch", exc)
             return {"ok": True}
 
         return {"ok": False, "command": command}
@@ -715,7 +734,7 @@ class HyperAreaBackend:
             ok = send_tcp_message(target.IpAddress, envelope)
             self.call_js("onSendMessageStatus", ok, msg_id)
         except Exception as exc:
-            app.log(f"[HyperArea] Signal send error: {exc}")
+            clog.error("PY:Signal", f"Signal send failed to {target_uid}", exc)
             self.call_js("onSendMessageStatus", False, msg_id)
 
 
@@ -728,6 +747,19 @@ def _bootstrap(ctx: Any) -> None:
         ctx.abort("HyperArea zaten çalışıyor.")
         return
     backend.start()
+
+
+@app.on("central_log")
+def _on_central_log(payload: Any) -> None:
+    if not isinstance(payload, dict):
+        return
+    clog.log_js(
+        str(payload.get("level", "ERROR")),
+        str(payload.get("page", "ui")),
+        str(payload.get("source", "JS")),
+        str(payload.get("message", "")),
+        str(payload.get("detail", "")),
+    )
 
 
 @app.on("window_focus")

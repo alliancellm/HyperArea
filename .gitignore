@@ -17,6 +17,7 @@ packages/
 # Python / Spectra
 .venv/
 .prism/
+logs/
 __pycache__/
 *.pyc
 dist-app/
