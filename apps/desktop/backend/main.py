@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import json
 import mimetypes
+import re
 import shutil
 import threading
 import time
@@ -27,6 +28,28 @@ from unified_channel import (
 )
 
 app = App()
+
+
+FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
+
+
+def _load_plugin_html(plugin_type: str) -> str:
+    if plugin_type == "term":
+        return (
+            '<div style="display:flex;flex-direction:column;height:100%;background:#0b0d12;color:#7ee787;padding:12px;gap:10px;box-sizing:border-box;">'
+            '<pre class="ha-term-out" style="flex:1;margin:0;padding:12px;background:#07090d;border:1px solid #1f2937;border-radius:8px;overflow:auto;font:13px/1.45 ui-monospace,monospace;white-space:pre-wrap;"></pre>'
+            '<div style="display:flex;gap:8px;">'
+            '<input class="ha-term-in" type="text" placeholder="Komut yazıp Enter\'a basın (örn: ls -la, uname -a)..." '
+            'style="flex:1;padding:10px 12px;border-radius:8px;border:1px solid #334155;background:#111827;color:#f8fafc;font:13px ui-monospace,monospace;" />'
+            '<button class="ha-term-send" style="padding:0 18px;border-radius:8px;border:0;background:#3b82f6;color:#fff;font-weight:600;cursor:pointer;">Gönder</button>'
+            '</div></div>'
+        )
+    html_file = FRONTEND_DIR / f"{plugin_type}.html"
+    if not html_file.exists():
+        return ""
+    raw = html_file.read_text(encoding="utf-8", errors="replace")
+    m = re.search(r"<body[^>]*>(.*)</body>", raw, flags=re.IGNORECASE | re.DOTALL)
+    return m.group(1).strip() if m else raw
 
 
 class HyperAreaBackend:
@@ -201,7 +224,7 @@ class HyperAreaBackend:
                     # Host side (main.js screen share receiver)
                     self.call_js("handleRtcSignal", sig_str)
 
-        # --- Remote Terminal (Linux PTY) ---
+        # --- Remote Terminal (Linux PTY -> tab.html 'term' tab) ---
         elif ptype == "terminal_start":
             self.pty_manager.start_session(sender_uid)
         elif ptype == "terminal_input":
@@ -209,7 +232,8 @@ class HyperAreaBackend:
         elif ptype == "terminal_close":
             self.pty_manager.close_session(sender_uid)
         elif ptype == "terminal_output":
-            self.emit_ui("hyperarea:terminal_output", {"uid": sender_uid, "data": packet.get("data", "")})
+            tab_id = self.active_tabs.get(f"{sender_uid}:term", f"term-{sender_uid}")
+            self.emit_ui("hyperarea:tab_response", {"tabId": tab_id, "func": "terminalOutput", "payload": packet.get("data", "")})
 
     def _on_incoming_file_request(self, sender_uid: str, message_id: str, files_meta: List[dict]) -> None:
         names = ", ".join(f["name"] for f in files_meta)
@@ -266,6 +290,14 @@ class HyperAreaBackend:
                 threading.Thread(target=self._send_to_peer, args=(uid, {"type": "rtc_signal", "signal": data}), daemon=True).start()
             elif action == "sendInput":
                 threading.Thread(target=self._send_to_peer, args=(uid, {"type": "desktop_input", "payload": data}), daemon=True).start()
+            return {"ok": True}
+
+        if plugin_type == "term":
+            self.active_tabs[f"{uid}:term"] = tab_id
+            if action == "terminalInput":
+                threading.Thread(target=self._send_to_peer, args=(uid, {"type": "terminal_input", "data": data}), daemon=True).start()
+            elif action == "terminalClose":
+                threading.Thread(target=self._send_to_peer, args=(uid, {"type": "terminal_close"}), daemon=True).start()
             return {"ok": True}
 
         return {"ok": False}
@@ -439,19 +471,19 @@ class HyperAreaBackend:
         # --- Real Remote Explorer (tab.html + exp.html) ---
         if command == "startRemoteExpConnection":
             target = self.registry.get(arg)
-            title = f"Gezgin · {target.UserName if target else arg}"
-            tab_id = f"exp-{arg}"
+            title = f"Gezgin: {target.UserName if target else arg}"
+            tab_id = f"exp_{arg}"
             self.active_tabs[f"{arg}:exp"] = tab_id
-            self.emit_ui("hyperarea:open_tab", {"tabId": tab_id, "title": title, "uid": arg, "pluginType": "exp"})
+            self.emit_ui("hyperarea:open_tab", {"tabId": tab_id, "title": title, "uid": arg, "pluginType": "exp", "html": _load_plugin_html("exp")})
             return {"ok": True}
 
         # --- Real Remote Desktop (tab.html + desk.html) ---
         if command == "startRemoteDesktop":
             target = self.registry.get(arg)
-            title = f"Uzak Masaüstü · {target.UserName if target else arg}"
-            tab_id = f"desk-{arg}"
+            title = f"Masaüstü: {target.UserName if target else arg}"
+            tab_id = f"desk_{arg}"
             self.active_tabs[f"{arg}:desk"] = tab_id
-            self.emit_ui("hyperarea:open_tab", {"tabId": tab_id, "title": title, "uid": arg, "pluginType": "desk"})
+            self.emit_ui("hyperarea:open_tab", {"tabId": tab_id, "title": title, "uid": arg, "pluginType": "desk", "html": _load_plugin_html("desk")})
             return {"ok": True}
 
         if command == "acceptDeskConnection":
@@ -507,8 +539,12 @@ class HyperAreaBackend:
             return {"ok": True}
 
         if command == "startRemoteTermConnection":
+            target = self.registry.get(arg)
+            title = f"Terminal: {target.UserName if target else arg}"
+            tab_id = f"term_{arg}"
+            self.active_tabs[f"{arg}:term"] = tab_id
+            self.emit_ui("hyperarea:open_tab", {"tabId": tab_id, "title": title, "uid": arg, "pluginType": "term", "html": _load_plugin_html("term")})
             threading.Thread(target=self._send_to_peer, args=(arg, {"type": "terminal_start"}), daemon=True).start()
-            self.call_js("showToast", "Uzak PTY terminal oturumu başlatıldı (TCP 49141).", "info")
             return {"ok": True}
 
         if command == "logBatch":

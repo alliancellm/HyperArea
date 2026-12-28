@@ -85,6 +85,34 @@ document.addEventListener('DOMContentLoaded', () => {
             activePlugins[tabId] = new FileExplorer(tabContent, tabId, options.Uid);
         } else if (options.PluginType === 'desk' && typeof RemoteDesktop === 'function') {
             activePlugins[tabId] = new RemoteDesktop(tabContent, tabId, options.Uid);
+        } else if (options.PluginType === 'term') {
+            const out = tabContent.querySelector('.ha-term-out');
+            const inp = tabContent.querySelector('.ha-term-in');
+            const btn = tabContent.querySelector('.ha-term-send');
+            const sendLine = () => {
+                if (!inp) return;
+                const val = inp.value;
+                inp.value = '';
+                window.callCSharp(tabId, 'terminalInput', val + '\n');
+            };
+            if (btn) btn.onclick = sendLine;
+            if (inp) {
+                inp.onkeydown = (e) => { if (e.key === 'Enter') sendLine(); };
+                setTimeout(() => inp.focus(), 50);
+            }
+            const onResp = (e) => {
+                if (e.detail && e.detail.func === 'terminalOutput' && out) {
+                    out.textContent += e.detail.payload || '';
+                    out.scrollTop = out.scrollHeight;
+                }
+            };
+            tabContent.addEventListener('csharp-response', onResp);
+            activePlugins[tabId] = {
+                destroy: () => {
+                    tabContent.removeEventListener('csharp-response', onResp);
+                    window.callCSharp(tabId, 'terminalClose', '');
+                }
+            };
         }
 
         tab.addEventListener('click', () => !isDragging && switchTab(tabId));

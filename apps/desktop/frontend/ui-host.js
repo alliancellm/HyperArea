@@ -1,5 +1,5 @@
-/* HyperArea Native HTML UI Host
- * Embeds the real call.html and tab.html (which hosts exp.html & desk.html) without inventing custom UIs.
+/* HyperArea Native HTML UI Host + Custom Titlebar Controller
+ * Embeds the real call.html and tab.html (which hosts exp.html, desk.html & term) below the custom titlebar.
  */
 (function () {
   "use strict";
@@ -7,42 +7,42 @@
   const sp = window.__spectra__;
   if (!sp) return;
 
+  // --- Custom Frameless Titlebar Controls ---
+  document.addEventListener("DOMContentLoaded", function () {
+    const minBtn = document.getElementById("tb-min");
+    const maxBtn = document.getElementById("tb-max");
+    const closeBtn = document.getElementById("tb-close");
+    if (minBtn) minBtn.onclick = () => sp.invoke("window.minimize").catch(() => {});
+    if (maxBtn) maxBtn.onclick = () => sp.invoke("window.toggleMaximize").catch(() => {});
+    if (closeBtn) closeBtn.onclick = () => sp.invoke("window.close").catch(() => {});
+  });
+
   let callContainer = null;
   let callFrame = null;
   let tabsContainer = null;
   let tabsFrame = null;
   let tabsReady = false;
   const pendingTabCalls = [];
-  const htmlCache = {};
-
-  async function fetchBodyHtml(file) {
-    if (htmlCache[file]) return htmlCache[file];
-    const resp = await fetch(file);
-    const text = await resp.text();
-    const doc = new DOMParser().parseFromString(text, "text/html");
-    const html = doc.body ? doc.body.innerHTML : text;
-    htmlCache[file] = html;
-    return html;
-  }
 
   function ensureTabsHost() {
     if (tabsContainer) return;
     tabsContainer = document.createElement("div");
     tabsContainer.id = "hyper-tabs-host";
     tabsContainer.style.cssText =
-      "display:none;position:fixed;inset:0;z-index:9000;background:#111;flex-direction:column;";
+      "display:none;position:fixed;top:36px;left:0;right:0;bottom:0;z-index:9000;background:#111;flex-direction:column;";
 
     const backBar = document.createElement("div");
     backBar.style.cssText =
       "height:32px;background:#181a20;color:#e2e8f0;display:flex;align-items:center;justify-content:space-between;padding:0 12px;font:12px system-ui,sans-serif;border-bottom:1px solid #2a2f3d;";
     backBar.innerHTML = `
       <button id="hyper-tabs-back-btn" style="background:#2d3345;color:#fff;border:0;border-radius:5px;padding:3px 10px;cursor:pointer;font-size:12px;">← Sohbete Dön</button>
-      <span style="opacity:.7;">HyperArea Eklentiler</span>
+      <span style="opacity:.75;">HyperArea Eklentiler</span>
       <span></span>`;
     tabsContainer.appendChild(backBar);
 
     tabsFrame = document.createElement("iframe");
     tabsFrame.src = "tab.html";
+    tabsFrame.allow = "camera; microphone; display-capture; autoplay";
     tabsFrame.style.cssText = "flex:1;width:100%;border:0;background:#fff;";
     tabsFrame.onload = function () {
       tabsReady = true;
@@ -73,7 +73,7 @@
     if (!callContainer) {
       callContainer = document.createElement("div");
       callContainer.id = "hyper-call-host";
-      callContainer.style.cssText = "position:fixed;inset:0;z-index:9500;background:#000;";
+      callContainer.style.cssText = "position:fixed;top:36px;left:0;right:0;bottom:0;z-index:9500;background:#000;";
       document.body.appendChild(callContainer);
     }
     callContainer.innerHTML = "";
@@ -86,10 +86,14 @@
     callFrame.onload = function () {
       const cw = callFrame.contentWindow;
       if (cw && typeof cw.initializeUI === "function") {
+        // call.js calls JSON.parse(initialData.rUser), so remoteUser MUST be a JSON string
+        const rUserStr = typeof initData.remoteUser === "string"
+          ? initData.remoteUser
+          : JSON.stringify(initData.remoteUser || {});
         cw.initializeUI(
           !!initData.isIncoming,
-          initData.remoteUser,
-          initData.localUserName,
+          rUserStr,
+          initData.localUserName || "",
           initData.camId || "",
           initData.micId || "",
           initData.spkId || ""
@@ -123,19 +127,13 @@
     closeCallHost();
   });
 
-  sp.listen("hyperarea:open_tab", async function (pl) {
+  sp.listen("hyperarea:open_tab", function (pl) {
     if (!pl) return;
-    let html = pl.html || "";
-    if (!html && pl.pluginType === "exp") {
-      html = await fetchBodyHtml("exp.html");
-    } else if (!html && pl.pluginType === "desk") {
-      html = await fetchBodyHtml("desk.html");
-    }
     runInTabs(function (tw) {
       if (typeof tw.addTab === "function") {
         tw.addTab({
           Title: pl.title,
-          Html: html,
+          Html: pl.html || "",
           TabId: pl.tabId,
           Uid: pl.uid,
           PluginType: pl.pluginType,

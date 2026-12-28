@@ -8,7 +8,8 @@
   "window": {
     "title": "HyperArea",
     "width": 1180,
-    "height": 760
+    "height": 760,
+    "decorations": false
   },
   "tray": {
     "enabled": true,
