@@ -13,6 +13,15 @@
     "transparent": true,
     "linux_transparent_clear": true
   },
+  "webview": {
+    "webrtc": true,
+    "media_stream": true,
+    "mediasource": true,
+    "webaudio": true,
+    "autoplay": true,
+    "clipboard": true,
+    "permissions": "allow"
+  },
   "tray": {
     "enabled": true,
     "close_to_tray": true,
