@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import json
 import mimetypes
 import shutil
@@ -40,6 +41,7 @@ class HyperAreaBackend:
         # Maps (uid, plugin_type) -> tab_id for delivering responses to tab.html
         self.active_tabs: Dict[str, str] = {}
         self.active_call_uid: str | None = None
+        self._last_notify_at: float = 0.0
 
         self.discovery: DiscoveryManager | None = None
         self.tcp_server: TcpMessageServer | None = None
@@ -105,6 +107,11 @@ class HyperAreaBackend:
         )
 
     def _send_to_peer(self, target_uid: str, packet: dict) -> bool:
+        if target_uid == self.settings.uid:
+            # Self-chat (Saved Messages): acknowledge cleanly without mutating peer Signal ratchet
+            self.call_js("onSendMessageStatus", True, msg_id)
+            return
+
         target = self.registry.get(target_uid)
         if not target or not target.IpAddress or not target.PublicKey:
             return False
@@ -301,10 +308,18 @@ class HyperAreaBackend:
             return {"ok": True}
 
         if command == "notify":
-            try:
-                app.notify(arg2 or "HyperArea", arg or "")
-            except Exception:
-                pass
+            now = time.monotonic()
+            if now - self._last_notify_at >= 1.5:
+                self._last_notify_at = now
+                title = arg2 or "HyperArea"
+                try:
+                    app.notify(title, arg or "", tag=f"hyperarea-msg-{title}")
+                except Exception:
+                    pass
+            return {"ok": True}
+
+        if command == "showDevTools":
+            self.call_js("showToast", "DevTools için pencereye sağ tıklayıp 'Öğeyi İncele' (Inspect) seçin.", "info")
             return {"ok": True}
 
         if command == "openFileDialogSend":
@@ -317,7 +332,16 @@ class HyperAreaBackend:
                         continue
                     self.dropped_files.append(str(p))
                     mime, _ = mimetypes.guess_type(str(p))
-                    file_infos.append({"name": p.name, "size": p.stat().st_size, "type": mime or "application/octet-stream"})
+                    mime = mime or "application/octet-stream"
+                    size = p.stat().st_size
+                    info: dict = {"name": p.name, "size": size, "type": mime}
+                    if mime.startswith("image/") and size <= 2 * 1024 * 1024:
+                        try:
+                            b64 = base64.b64encode(p.read_bytes()).decode("ascii")
+                            info["previewDataUrl"] = f"data:{mime};base64,{b64}"
+                        except OSError:
+                            pass
+                    file_infos.append(info)
                 if file_infos:
                     self.call_js("handleFileDrop", file_infos, arg)
             return {"ok": True}
@@ -331,7 +355,12 @@ class HyperAreaBackend:
                 files = []
                 while self.dropped_files:
                     files.append(self.dropped_files.popleft())
-                target = self.registry.get(target_uid)
+                if target_uid == self.settings.uid:
+            # Self-chat (Saved Messages): acknowledge cleanly without mutating peer Signal ratchet
+            self.call_js("onSendMessageStatus", True, msg_id)
+            return
+
+        target = self.registry.get(target_uid)
                 if not target:
                     self.call_js("fileUploadComplete", msg_id, False, json.dumps("Hedef cihaz bulunamadı."))
                     return {"ok": False}
@@ -495,6 +524,11 @@ class HyperAreaBackend:
             msg_obj = json.loads(msg_json)
             msg_id = msg_obj.get("id", "")
         except Exception:
+            return
+
+        if target_uid == self.settings.uid:
+            # Self-chat (Saved Messages): acknowledge cleanly without mutating peer Signal ratchet
+            self.call_js("onSendMessageStatus", True, msg_id)
             return
 
         target = self.registry.get(target_uid)

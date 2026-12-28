@@ -783,15 +783,24 @@ document.addEventListener('DOMContentLoaded', () => {
                 const file = filesToSend[0];
                 filePreviewName.textContent = file.name;
                 filePreviewDetails.textContent = `${formatBytes(file.size)} • ${file.type}`;
-                if (file.type.startsWith('image/')) {
-                    const reader = new FileReader();
-                    reader.onload = (e) => {
+                if (file.type && file.type.startsWith('image/')) {
+                    if (file.previewDataUrl) {
                         const img = document.createElement('img');
-                        img.src = e.target.result;
+                        img.src = file.previewDataUrl;
                         filePreviewArea.innerHTML = '';
                         filePreviewArea.appendChild(img);
-                    };
-                    reader.readAsDataURL(file);
+                    } else if (file instanceof Blob) {
+                        const reader = new FileReader();
+                        reader.onload = (e) => {
+                            const img = document.createElement('img');
+                            img.src = e.target.result;
+                            filePreviewArea.innerHTML = '';
+                            filePreviewArea.appendChild(img);
+                        };
+                        reader.readAsDataURL(file);
+                    } else {
+                        filePreviewArea.innerHTML = `<span class="file-icon-preview">🖼️</span>`;
+                    }
                 } else {
                     filePreviewArea.innerHTML = `<span class="file-icon-preview">📄</span>`;
                 }

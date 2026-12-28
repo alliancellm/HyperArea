@@ -1,4 +1,5 @@
 {
+  "$schema": "./spectra.schema.json",
   "app": {
     "id": "com.nicemenclub.hyperarea",
     "name": "HyperArea",

@@ -375,6 +375,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     this.rtcLogger.warn("Mevcut bir `peerConnection` varken yenisi oluşturulmaya çalışıldı.");
                     return;
                 }
+                if (typeof RTCPeerConnection === 'undefined') {
+                    this.rtcLogger.error("RTCPeerConnection bu WebKitGTK oturumunda etkin değil.");
+                    if (this.showToast) this.showToast("WebRTC (RTCPeerConnection) bu WebKitGTK sürümünde etkin değil.", "error");
+                    return;
+                }
                 this.rtcLogger.info("Yeni RTCPeerConnection oluşturuluyor.");
                 this.state.peerConnection = new RTCPeerConnection(this.STUN_SERVER);
                 

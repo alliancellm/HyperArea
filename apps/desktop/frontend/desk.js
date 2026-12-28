@@ -64,6 +64,11 @@ class RemoteDesktop {
     // --- WebRTC ve Sinyalleşme ---
     async startRtcConnection(isOfferer) {
         if (this.peerConnection) return;
+        if (typeof RTCPeerConnection === 'undefined') {
+            this.statusText.textContent = "Bu WebKitGTK sürümünde WebRTC (RTCPeerConnection) etkin değil.";
+            this.statusOverlay.style.display = 'flex';
+            return;
+        }
         this.statusText.textContent = "Bağlantı Kuruluyor...";
         this.peerConnection = new RTCPeerConnection(this.iceServers);
 
