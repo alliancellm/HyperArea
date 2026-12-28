@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hyper Area</title>
+    <link rel="stylesheet" href="main.css">
+</head>
+<body>
+    <div id="drag-drop-overlay" class="overlay">
+        <div class="drag-drop-content">
+            <svg class="drag-drop-icon" viewBox="0 0 24 24"><path fill="currentColor" d="M11 16V7.85l-2.6 2.6L7 9l5-5l5 5l-1.4 1.45l-2.6-2.6V16h-2Zm-5 4q-.825 0-1.413-.588T4 18V6q0-.825.588-1.413T6 4h5v2H6v12h12V6h-5V4h5q.825 0 1.413.588T20 6v12q0 .825-.588 1.413T18 20H6Z"/></svg>
+            <span>Dosyayı Buraya Bırakın</span>
+        </div>
+    </div>
+     <div id="loader">
+        <div class="logo-container"></div>
+    </div>
+    <div id="toast-container"></div>
+
+    <div class="app-container">
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <h2 id="sohbet-title">Sohbetler</h2>
+                <button id="new-chat-btn" title="Yeni Sohbet Başlat">+</button>
+            </div>
+            <div class="sidebar-search">
+                <input type="text" id="search-input" placeholder="Kullanıcı ara..." />
+            </div>
+            <ul class="sidebar-users" id="user-list"></ul>
+            <div class="sidebar-buttons">
+                <button id="settings-btn" title="Ayarlar">
+                    <img src="img/setting.png" width="16" height="16" alt="Ayarlar">
+                </button>
+                <button id="devToolsBtn" title="Geliştirici Araçları">
+                   DevTools
+                </button>
+            </div>
+        </div>
+
+        <div class="chat-panel" id="chat_panel" style="display: none;">
+            <div class="search-bar" id="search-bar">
+                <input type="text" id="chat-search-input" placeholder="Sohbette ara...">
+                <div class="search-nav">
+                    <span id="search-results-count">0/0</span>
+                    <button id="search-prev-btn" title="Önceki">▲</button>
+                    <button id="search-next-btn" title="Sonraki">▼</button>
+                </div>
+                <button id="close-search-btn" title="Aramayı Kapat">&times;</button>
+            </div>
+            <div class="chat-header" id="chat-header">
+                <div class="chat-header-user" id="chat-header-user-info" title="Kişi bilgilerini gör">
+                    <div class="user-avatar"><img src="img/account.png" id="currentUser_img" alt="Kullanıcı Avatarı" width="40" height="40" /></div>
+                    <span id="currentUser_txt" class="user-name-header"></span>
+                </div>
+                <div class="chat-header-actions">
+                    <div class="call-buttons">
+                        <button id="remote-terminal-btn" title="Start a remote terminal">
+                              <img src="img/terminal.png" width="20" alt="Sesli Ara">
+                            </button>
+
+                        <button id="remote-explorer-btn" title="Start a remote explorer">
+                              <img src="img/exp.png" width="20" alt="Sesli Ara">
+                        </button>
+
+                        <button id="remote-desktop-btn" title="Uzak Masaüstü Bağlantısı Başlat">
+                           <img src="img/remotedesk.png" width="20" alt="Sesli Ara">
+                        </button>
+                        <button id="voice-call-btn" title="Sesli Ara"><img src="img/mobile.png" width="20" alt="Sesli Ara"></button>
+                        <button id="video-call-btn" title="Görüntülü Ara"><img src="img/video.png" width="20" alt="Görüntülü Ara"></button>
+                    </div>
+                    <div class="options-menu">
+                        <button id="options-btn" title="Seçenekler"><svg viewBox="0 0 24 24" fill="currentColor" style="width: 20px; height: 20px;"><path d="M12 16a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm0-6a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm0-6a2 2 0 1 1 0 4 2 2 0 0 1 0-4z" /></svg></button>
+                        <div id="options-dropdown" class="dropdown-content">
+                            <button id="search-chat-btn">Sohbette Ara</button>
+                            <button id="clear-chat-btn">Sohbeti Sil</button>
+                            <button id="mute-notifications-btn">Bildirimleri Sessize Al</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="chat-messages" id="chat-box"></div>
+            <div class="chat-input" id="chat-input-area">
+                <button id="attach-btn" class="input-action-btn" title="Medya Ekle">+</button>
+                <input type="text" id="message_input" placeholder="Bir mesaj yaz..." />
+                <button id="sendBtn" class="input-action-btn" title="Gönder"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg></button>
+            </div>
+        </div>
+
+        <div class="chat-panel-placeholder" id="chat-panel-placeholder">
+            <div class="gradient-icon"></div>
+            <h2>HyperArea Messenger</h2>
+            <p>Mesajlaşmaya başlamak için bir sohbet seçin.</p>
+        </div>
+    </div>
+
+    <div id="new-chat-modal" class="overlay">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Yeni Sohbet Başlat</h2><button id="close-new-chat-btn" class="close-btn">&times;</button>
+            </div>
+            <ul class="modal-body" id="all-users-list"></ul>
+        </div>
+    </div>
+
+    <div id="file-preview-overlay" class="overlay">
+        <div class="file-preview-panel">
+            <div class="file-preview-header">
+                <h3 id="file-preview-title">Dosya Gönder</h3>
+                <button id="close-file-preview-btn" class="close-btn">&times;</button>
+            </div>
+            <div class="file-preview-content">
+                <div id="file-preview-area"></div>
+                <div id="file-info-area">
+                    <span id="file-preview-name"></span>
+                    <small id="file-preview-details"></small>
+                </div>
+            </div>
+            <div class="file-preview-options">
+                <label for="encrypt-file-checkbox">
+                    <input type="checkbox" id="encrypt-file-checkbox" checked>
+                    <span>Şifreli Gönder</span>
+                </label>
+            </div>
+            <div class="file-preview-footer">
+                <input type="text" id="file-caption-input" placeholder="Başlık ekle (isteğe bağlı)...">
+                <button id="send-file-btn" class="input-action-btn" title="Gönder">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="settings-overlay" class="overlay">
+        <div class="settings-container">
+            <div class="settings-sidebar">
+                <div class="settings-sidebar-header">
+                    <h2 class="settings-title">Ayarlar</h2><button id="close-settings-btn" class="close-btn">&times;</button>
+                </div>
+                <nav class="settings-nav">
+                    <a href="#" class="nav-item active-nav" data-section="general">Genel</a>
+                    <a href="#" class="nav-item" data-section="devices">Cihazlar</a>
+                    <a href="#" class="nav-item" data-section="network">Ağ</a>
+                    <a href="#" class="nav-item" data-section="security">Güvenlik</a>
+                    <a href="#" class="nav-item" data-section="notifications">Bildirimler</a>
+                    <a href="#" class="nav-item" data-section="permissions">İzinler</a>
+                </nav>
+            </div>
+            <div class="settings-main-content">
+                <div id="general" class="settings-section">
+                    <h3 class="section-title">Genel</h3>
+                    <div class="settings-form settings-inputv1">
+                        <div class="setting-row"><span>Koyu Tema</span><label class="toggle-switch"><input type="checkbox" id="theme-toggle"><span class="slider"></span></label></div>
+                         <div class="setting-row">
+                            <span>Arayüz Ölçeği</span>
+                            <div style="display: flex;justify-content: center;align-items: center; gap: 6px; margin-left:auto ;margin-right: 7px;">
+                                <label>+</label>
+                                <label>-</label>
+                            </div>
+                            <label style="color: #737373b6;">%100</label>
+                        </div>
+                        <div><label for="username">Kullanıcı Adı</label><input type="text" id="username"></div>
+                        <div><label for="profile-bio">Hakkında</label><textarea id="profile-bio" rows="3" maxlength="60" style="resize: none;"></textarea></div>
+                    </div>
+                    <br><br>
+                    <div>
+                        <div class="settings-form settings-inputv2">
+                            <div>
+                                <label>Konum</label>
+                                <div class="setting-row" style="gap: 5px;"><label style="color: #737373b6;">~/Downloads/HyperArea</label><button class="primary-btn">Değiştir</button></div><br>
+                                <div class="setting-row"><span>Her Cihaz İçin Klasör Oluşturulsun</span><label class="toggle-switch"><input type="checkbox" id="theme-toggle"><span class="slider"></span></label></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div id="devices" class="settings-section" style="display: none;">
+                    <h3 class="section-title">Cihaz Ayarları</h3>
+                    <form class="settings-form settings-inputv1">
+                        <div><label for="camera-select">Kamera</label><div class="custom-select-wrapper"><select id="camera-select"><option>İzin bekleniyor...</option></select></div></div>
+                        <div><label for="mic-select">Mikrofon</label><div class="custom-select-wrapper"><select id="mic-select"><option>İzin bekleniyor...</option></select></div></div>
+                        <div><label for="audio-output-select">Ses Çıkışı</label><div class="custom-select-wrapper"><select id="audio-output-select"><option>İzin bekleniyor...</option></select></div></div>
+                    </form>
+                </div>
+                <div id="network" class="settings-section" style="display: none;">
+                    <h3 class="section-title">Ağ Ayarları</h3>
+                    <form class="settings-form settings-inputv1" id="network-form">
+                        <div>
+                            <label for="network-adapter-select">Ağ Adaptörü</label>
+                            <div class="custom-select-wrapper">
+                                <select id="network-adapter-select">
+                                </select>
+                            </div>
+                        </div>
+                        <div><label for="proxy-ip">Proxy Sunucusu</label><input type="text" id="proxy-ip" placeholder="Örn: 192.168.1.1"></div>
+                        <div><label for="proxy-port">Proxy Portu</label><input type="text" id="proxy-port" placeholder="Örn: 8080"></div>
+                        <div><label for="stun-server">STUN Sunucusu</label><input type="text" id="stun-server" placeholder="Örn: stun.l.google.com:19302"></div>
+                        <button type="submit" class="primary-btn">Ağ Ayarlarını Kaydet</button>
+                    </form>
+                </div>
+                <div id="security" class="settings-section" style="display: none;">
+                    <h3 class="section-title">Güvenlik Ayarları</h3>
+                    <form class="settings-form settings-inputv1">
+                        <div class="setting-row"><span>Girişte Parola Sor</span><label class="toggle-switch"><input type="checkbox"><span class="slider"></span></label></div>
+                        <div class="danger-zone">
+                            <h4 class="section-subtitle">Tehlikeli Alan</h4>
+                            <p>Tüm sohbet geçmişinizi temizler. Bu işlem geri alınamaz.</p><button type="button" id="deleteAllHistory" class="danger-btn">Tüm Geçmişi Sil</button>
+                        </div>
+                    </form>
+                </div>
+                <div id="notifications" class="settings-section" style="display: none;">
+                    <h3 class="section-title">Bildirim Ayarları</h3>
+                    <form class="settings-form settings-inputv1">
+                        <div class="setting-row"><span>Masaüstü Bildirimleri</span><label class="toggle-switch"><input type="checkbox" checked><span class="slider"></span></label></div>
+                        <div class="setting-row"><span>Bildirim Sesi</span><label class="toggle-switch"><input type="checkbox" checked><span class="slider"></span></label></div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="user-profile-overlay" class="overlay right-align">
+        <div class="profile-panel">
+            <div class="profile-panel-header">
+                <h3>Kişi Bilgisi</h3><button id="close-profile-panel-btn" class="close-btn">&times;</button>
+            </div>
+            <div class="profile-panel-body">
+                <div class="profile-identity">
+                    <img src="img/account.png" id="profile-panel-avatar" alt="Avatar">
+                    <h2 id="profile-panel-username">Kullanıcı Adı</h2>
+                    <span id="profile-panel-status" class="status-text"></span>
+                </div>
+                <div class="profile-details">
+                    <h4>Detaylar</h4>
+                    <div class="detail-item"><span>UID</span><span id="profile-panel-uid">---</span></div>
+                    <div class="detail-item"><span>IP Adresi</span><span id="profile-panel-ip">---</span></div>
+                    <div class="detail-item"><span>RSA Genel</span><span id="profile-panel-publickey">---</span></div>
+                    <div class="detail-item"><span>Hakkında</span><span id="profile-panel-about" style="text-align: right; word-break: break-all;">---</span></div>
+                </div>
+                <div class="profile-media">
+                    <h4>Medya, Belgeler ve Bağlantılar</h4>
+                    <div class="media-tabs" id="media-tabs">
+                        <button class="media-tab active" data-tab="media">Medya</button>
+                        <button class="media-tab" data-tab="docs">Belgeler</button>
+                        <button class="media-tab" data-tab="links">Bağlantılar</button>
+                    </div>
+                    <div id="media-content-container">
+                        <div class="media-content active" data-tab-content="media">
+                            <div class="media-grid">
+                                <img src="https://placehold.co/100x100/1abc9c/white?text=Foto" alt="Örnek Medya">
+                                <img src="https://placehold.co/100x100/3498db/white?text=Manzara" alt="Örnek Medya">
+                                <img src="https://placehold.co/100x100/9b59b6/white?text=Profil" alt="Örnek Medya">
+                            </div>
+                        </div>
+                        <div class="media-content" data-tab-content="docs">
+                            <div class="doc-list">
+                                <div class="doc-item"><span>Rapor.pdf</span><small>1.2 MB</small></div>
+                                <div class="doc-item"><span>Sunum.pptx</span><small>5.4 MB</small></div>
+                            </div>
+                        </div>
+                        <div class="media-content" data-tab-content="links">
+                            <div class="link-list">
+                                <a href="#" class="link-item">https://google.com</a>
+                                <a href="#" class="link-item">https://github.com</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <template id="message-template">
+        <div class="message">
+        </div>
+    </template>
+
+    <script src="spectra-bridge.js"></script>
+    <script src="remote-suite.js"></script>
+    <script src="logger.js"></script>
+    <script src="main.js"></script>
+
+</body>
+</html>

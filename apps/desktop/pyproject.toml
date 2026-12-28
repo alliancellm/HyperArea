@@ -1,0 +1,8 @@
+[project]
+name = "hyperarea-desktop"
+version = "1.0.0"
+description = "HyperArea cross-platform desktop client powered by Spectra"
+requires-python = ">=3.10"
+dependencies = [
+  "cryptography>=42.0",
+]

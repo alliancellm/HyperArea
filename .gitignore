@@ -14,6 +14,13 @@ packages/
 *.pfx
 .vs/
 
+# Python / Spectra
+.venv/
+__pycache__/
+*.pyc
+dist-app/
+build/
+
 # Node.js
 node_modules/
 .env

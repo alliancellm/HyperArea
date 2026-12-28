@@ -1,0 +1,17 @@
+{
+  "app": {
+    "id": "com.nicemenclub.hyperarea",
+    "name": "HyperArea",
+    "version": "1.0.0"
+  },
+  "window": {
+    "title": "HyperArea",
+    "width": 1180,
+    "height": 760
+  },
+  "frontend": {
+    "dir": "frontend",
+    "types_out": null,
+    "resources_ts_out": null
+  }
+}
