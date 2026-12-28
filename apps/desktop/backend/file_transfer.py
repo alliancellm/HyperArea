@@ -47,10 +47,14 @@ class PendingRequestManager:
         self._results: Dict[str, bool] = {}
 
     def register(self, message_id: str) -> threading.Event:
-        ev = threading.Event()
         with self._lock:
-            self._events[message_id] = ev
-        return ev
+            ev = self._events.get(message_id)
+            if ev is None:
+                ev = threading.Event()
+                self._events[message_id] = ev
+            if message_id in self._results:
+                ev.set()
+            return ev
 
     def resolve(self, message_id: str, accepted: bool) -> None:
         with self._lock:
