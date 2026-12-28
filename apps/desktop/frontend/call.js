@@ -739,7 +739,9 @@ document.addEventListener('DOMContentLoaded', () => {
                         };
                     }
                 } catch (err) { 
+                    console.error("[Call:toggleScreenShare] FAILED:", err?.name, err?.message);
                     this.mediaLogger.error("Ekran paylaşımı başlatılamadı.", err); 
+                    this.showToast(`Ekran paylaşımı başlatılamadı: ${err?.name || ''} ${err?.message || err}`, "error");
                     this.UI.screenShareBtn.classList.remove('active');
                     this.UI.screenShareBtn.setAttribute('aria-pressed', false);
                 }

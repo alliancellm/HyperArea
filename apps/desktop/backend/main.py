@@ -286,11 +286,10 @@ class HyperAreaBackend:
             send_actionable_notification(
                 title="HyperArea · Uzak Masaüstü İsteği",
                 body=f"{sender_name} ekranınıza bağlanmak istiyor.",
-                on_accept=lambda u=sender_uid: (
-                    self._send_to_peer(u, {"type": "desktop_accept"}),
-                    self.call_js("startScreenShare", u),
-                ),
-                on_reject=lambda u=sender_uid: self._send_to_peer(u, {"type": "desktop_reject"}),
+                accept_label="Pencereyi Aç",
+                reject_label="Reddet",
+                on_accept=lambda: (app.window.show(), app.window.focus()),
+                on_reject=lambda u=sender_uid: self._enqueue_peer_packet(u, {"type": "desktop_reject"}),
             )
         elif ptype == "desktop_accept":
             tab_id = self.active_tabs.get(f"{sender_uid}:desk", "")
@@ -650,7 +649,6 @@ class HyperAreaBackend:
 
         if command == "acceptDeskConnection":
             self._enqueue_peer_packet(arg, {"type": "desktop_accept"})
-            self.call_js("startScreenShare", arg)
             return {"ok": True}
 
         if command == "rejectDeskConnection":

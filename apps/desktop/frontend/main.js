@@ -545,12 +545,51 @@ document.addEventListener('DOMContentLoaded', () => {
         window.showToast = showToast;
 
         function showConnectionRequest(requesterUID, requesterName) {
-            const accepted = confirm(`Kullanıcı (${requesterName}) bilgisayarınızı uzaktan kontrol etmek istiyor. İzin veriyor musunuz?`);
-            if (accepted) {
-                window.bridge.processCommand('acceptDeskConnection', requesterUID, null, null);
-            } else {
-                window.bridge.processCommand('rejectDeskConnection', requesterUID, null, null);
-            }
+            const existing = document.getElementById('ha-desk-req-banner');
+            if (existing) existing.remove();
+            const banner = document.createElement('div');
+            banner.id = 'ha-desk-req-banner';
+            banner.style.cssText = 'position:fixed;top:48px;right:18px;z-index:99999;background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:12px;padding:14px 16px;box-shadow:0 12px 32px rgba(0,0,0,.45);max-width:340px;font-family:inherit;';
+            banner.innerHTML = `
+                <div style="font-weight:600;font-size:14px;margin-bottom:6px;">Uzak Masaüstü İsteği</div>
+                <div style="font-size:12.5px;color:#cbd5e1;margin-bottom:12px;"><strong>${requesterName}</strong> ekranınızı görüntülemek istiyor.</div>
+                <div style="display:flex;gap:8px;justify-content:flex-end;">
+                    <button id="ha-desk-reject" style="padding:7px 12px;border-radius:8px;border:1px solid #475569;background:transparent;color:#e2e8f0;cursor:pointer;font-size:12.5px;">Reddet</button>
+                    <button id="ha-desk-accept" style="padding:7px 14px;border-radius:8px;border:0;background:#22c55e;color:#fff;font-weight:600;cursor:pointer;font-size:12.5px;">Ekranı Paylaş</button>
+                </div>
+            `;
+            document.body.appendChild(banner);
+
+            document.getElementById('ha-desk-reject').onclick = () => {
+                banner.remove();
+                window.bridge.processCommand('rejectDeskConnection', requesterUID, '', '');
+            };
+
+            document.getElementById('ha-desk-accept').onclick = () => {
+                // WebKitGTK user-gesture kuralı: getDisplayMedia() doğrudan click handler'ın ilk satırında çağrılmalı
+                if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== 'function') {
+                    banner.remove();
+                    showToast("Bu WebKitGTK oturumunda getDisplayMedia desteklenmiyor.", "error");
+                    window.bridge.processCommand('rejectDeskConnection', requesterUID, '', '');
+                    return;
+                }
+                const gdmPromise = navigator.mediaDevices.getDisplayMedia({
+                    video: { cursor: "always" },
+                    audio: false
+                });
+                banner.remove();
+                gdmPromise
+                    .then(stream => {
+                        window.bridge.processCommand('acceptDeskConnection', requesterUID, '', '');
+                        window.startScreenShare(requesterUID, stream);
+                    })
+                    .catch(err => {
+                        console.error("[Desk:getDisplayMedia] FAILED:", err?.name, err?.message);
+                        appLogger.error("Ekran paylaşımı başlatılamadı.", err);
+                        showToast(`Ekran paylaşımı başarısız: ${err?.name || ''} ${err?.message || err}`, 'error');
+                        window.bridge.processCommand('rejectDeskConnection', requesterUID, '', '');
+                    });
+            };
         }
         window.showConnectionRequest = showConnectionRequest;
 
@@ -598,11 +637,18 @@ document.addEventListener('DOMContentLoaded', () => {
             return sdpLines.join('\r\n');
         }
 
-        window.startScreenShare = async function(targetUID) {
+        window.startScreenShare = async function(targetUID, preCapturedStream = null) {
             appLogger.info(`Ekran paylaşım isteği alındı. Hedef: ${targetUID}`);
             if (typeof RTCPeerConnection === 'undefined') {
                 appLogger.error("RTCPeerConnection bu WebKitGTK oturumunda etkin değil.");
-                showToast("Ekran paylaşımı için Spectra WebKitGTK'da WebRTC etkinleştirilmeli.", "error");
+                showToast("Ekran paylaşımı için WebKitGTK'da WebRTC (RTCPeerConnection) etkin değil.", "error");
+                return;
+            }
+
+            let stream = preCapturedStream;
+            if (!stream) {
+                // User gesture yoksa kullanıcıdan tek tıkla ekran paylaşımı iste
+                showConnectionRequest(targetUID, targetUID);
                 return;
             }
 
@@ -615,12 +661,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
             pc.onicecandidate = event => {
                 if (event.candidate) {
+                    const c = event.candidate;
                     const signal = {
                         targetUID,
                         type: 'candidate',
-                        candidate: event.candidate
+                        candidate: {
+                            candidate: c.candidate,
+                            sdpMid: c.sdpMid,
+                            sdpMLineIndex: c.sdpMLineIndex
+                        }
                     };
-                    bridge.processCommand('sendRtcData', JSON.stringify(signal), null, null);
+                    bridge.processCommand('sendRtcData', JSON.stringify(signal), targetUID, '');
                 }
             };
 
@@ -633,52 +684,22 @@ document.addEventListener('DOMContentLoaded', () => {
             };
 
             try {
-                const stream = await navigator.mediaDevices.getDisplayMedia({
-                    video: {
-                        frameRate: {
-                            ideal: 60,
-                            max: 60
-                        },
-                        width: {
-                            ideal: window.screen.width
-                        },
-                        height: {
-                            ideal: window.screen.height
-                        },
-                        degradationPreference: "maintain-framerate",
-                        latencyMode: "realtime",
-                        cursor: "always"
-                    },
-                    audio: false
-                });
-
                 const videoTrack = stream.getVideoTracks()[0];
                 if (!videoTrack) throw new Error("Video track bulunamadı!");
 
-                await videoTrack.applyConstraints({
-                    advanced: [{
-                        latencyMode: "realtime"
-                    }]
-                });
+                try {
+                    await videoTrack.applyConstraints({ advanced: [{ latencyMode: "realtime" }] });
+                } catch (_) {}
+
                 const sender = pc.addTrack(videoTrack, stream);
 
-                const params = sender.getParameters();
-                if (!params.encodings) params.encodings = [{}];
-
-                params.encodings[0] = {
-                    maxBitrate: 20_000_000,
-                    minBitrate: 8_000_000,
-                    maxFramerate: 60,
-                    networkPriority: "high",
-                    scalabilityMode: "L1T3"
-                };
-                await sender.setParameters(params);
-
-                sender.track.applyConstraints({
-                    advanced: [{
-                        googCpuOveruseDetection: false
-                    }]
-                });
+                try {
+                    const params = sender.getParameters();
+                    if (!params.encodings || !params.encodings.length) params.encodings = [{}];
+                    params.encodings[0].maxBitrate = 20_000_000;
+                    params.encodings[0].maxFramerate = 60;
+                    await sender.setParameters(params);
+                } catch (_) {}
 
                 const offer = await pc.createOffer({
                     offerToReceiveVideo: false,
@@ -696,13 +717,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 const offerSignal = {
                     targetUID,
                     type: 'offer',
-                    sdp: offer.sdp
+                    sdp: sdp
                 };
-                bridge.processCommand('sendRtcData', JSON.stringify(offerSignal), null, null);
+                bridge.processCommand('sendRtcData', JSON.stringify(offerSignal), targetUID, '');
+                showToast("Ekran paylaşımı başlatıldı.", "success");
 
             } catch (err) {
+                console.error("[Desk:startScreenShare] FAILED:", err?.name, err?.message);
                 appLogger.error("Ekran paylaşımı başlatılamadı.", err);
-                showToast(`Ekran paylaşımı başarısız: ${err.message}`, 'error');
+                showToast(`Ekran paylaşımı başarısız: ${err?.message || err}`, 'error');
+                stream.getTracks().forEach(t => t.stop());
                 delete window.peerConnections[targetUID];
             }
         };
