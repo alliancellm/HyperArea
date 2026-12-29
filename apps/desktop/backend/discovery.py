@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Callable, Dict, List, Optional
 
+from central_logger import clog
 from config import AppSettings, NetworkConfig
 from network import get_active_network_interfaces, get_broadcast_for_ip, get_primary_ip
 
@@ -186,26 +187,31 @@ class DiscoveryManager:
         except OSError:
             pass
 
+    def _get_broadcast_targets(self) -> List[str]:
+        targets = {self._broadcast_ip, "255.255.255.255"}
+        for iface in get_active_network_interfaces():
+            if iface.BroadcastAddress:
+                targets.add(iface.BroadcastAddress)
+        return sorted(targets)
+
     def broadcast_hello(self) -> None:
-        self._send_json(
-            {
-                "Type": MSG_HELLO,
-                "UID": self._settings.uid,
-                "IpAddress": self._local_ip,
-            },
-            self._broadcast_ip,
-        )
+        payload = {
+            "Type": MSG_HELLO,
+            "UID": self._settings.uid,
+            "IpAddress": self._local_ip,
+        }
+        for bcast_ip in self._get_broadcast_targets():
+            self._send_json(payload, bcast_ip)
 
     def broadcast_info_update(self, prop_name: str, new_value: str) -> None:
-        self._send_json(
-            {
-                "Type": MSG_INFO_UPDATE,
-                "UID": self._settings.uid,
-                "PropertyName": prop_name,
-                "NewValue": new_value,
-            },
-            self._broadcast_ip,
-        )
+        payload = {
+            "Type": MSG_INFO_UPDATE,
+            "UID": self._settings.uid,
+            "PropertyName": prop_name,
+            "NewValue": new_value,
+        }
+        for bcast_ip in self._get_broadcast_targets():
+            self._send_json(payload, bcast_ip)
 
     def _send_query_info(self, target_ip: str) -> None:
         self._send_json(
@@ -248,7 +254,8 @@ class DiscoveryManager:
             sender_ip = addr[0]
             try:
                 msg = json.loads(raw.decode("utf-8"))
-            except Exception:
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                clog.warn("PY:Discovery", f"Malformed UDP discovery packet from {sender_ip}: {exc}")
                 continue
 
             uid = msg.get("UID")

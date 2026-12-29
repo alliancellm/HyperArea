@@ -119,6 +119,11 @@
           } catch (_) {}
         }
         sessionStorage.removeItem("ha_rtc_reloaded");
+        window.addEventListener("beforeunload", () => {
+          if (!sessionStorage.getItem("ha_rtc_reloaded")) {
+            try { sp.emit("call_window_closed", {}); } catch (_) {}
+          }
+        });
         setTimeout(() => {
           try { sp.emit("call_window_ready", {}); } catch (_) {}
         }, 80);

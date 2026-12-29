@@ -25,12 +25,19 @@ def get_data_dir() -> Path:
     return path
 
 
+def get_cache_dir() -> Path:
+    base = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
+    path = base / "hyperarea"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def get_default_downloads_dir() -> Path:
     path = Path(os.environ.get("HYPERAREA_DOWNLOADS_DIR", Path.home() / "Downloads" / "HyperArea"))
     try:
         path.mkdir(parents=True, exist_ok=True)
     except OSError:
-        pass
+        return Path("/tmp") / "HyperAreaDownloads"
     return path
 
 
@@ -66,8 +73,9 @@ class AppSettings:
                     selected_mic_id=raw.get("selected_mic_id", ""),
                     selected_speaker_id=raw.get("selected_speaker_id", ""),
                 )
-            except Exception:
-                pass
+            except (OSError, ValueError, KeyError) as exc:
+                import sys
+                print(f"[HyperArea:Config] Invalid settings.json ({exc}); recreating defaults.", file=sys.stderr)
 
         settings = cls(
             uid=generate_user_uid(),

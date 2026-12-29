@@ -11,18 +11,20 @@ import threading
 import time
 from collections import deque
 from pathlib import Path
-from typing import Any, Deque, Dict, List
+from typing import Any, Deque, Dict, List, Tuple
+from urllib.parse import unquote, urlparse
 
 from spectra import App
 
 from central_logger import clog
-from config import AppSettings, get_data_dir
+from config import AppSettings, get_cache_dir, get_data_dir
 from discovery import DeviceInfo, DeviceRegistry, DiscoveryManager
 from file_transfer import FileTransferServer, PendingRequestManager, send_files_to_peer
 from media_devices import get_native_media_devices
 from messaging import TcpMessageServer, send_tcp_message
 from network import get_active_network_interfaces
 from notifications import send_actionable_notification
+from remote_input import LinuxRemoteDesktopManager
 from signal_crypto import SignalProtocolEngine
 from unified_channel import (
     RemotePtyManager,
@@ -72,6 +74,9 @@ class HyperAreaBackend:
         self.registry = DeviceRegistry(on_updated=self._on_devices_updated)
         self.pending_requests = PendingRequestManager()
         self.dropped_files: Deque[str] = deque()
+        self.sent_files_history: Dict[str, Tuple[List[str], bool]] = {}
+        self.upload_cancel_events: Dict[str, threading.Event] = {}
+        self.desk_input_manager = LinuxRemoteDesktopManager()
 
         # Maps (uid, plugin_type) -> tab_id for delivering responses to tab.html
         self.active_tabs: Dict[str, str] = {}
@@ -189,8 +194,8 @@ class HyperAreaBackend:
             )
             try:
                 cfg.webview = wv
-            except Exception:
-                pass
+            except (AttributeError, TypeError) as exc:
+                clog.warn("PY:WebKit", f"WindowConfig.webview is immutable on this Spectra version: {exc}")
         if not getattr(drv, "_ha_webrtc_hooked", False) and hasattr(drv, "_configure_view_settings"):
             orig_cfg = drv._configure_view_settings
 
@@ -263,6 +268,8 @@ class HyperAreaBackend:
     def open_call_window(self, init_payload: dict, peer_name: str) -> None:
         self.pending_call_init = init_payload
         self._install_webkit_driver_hook()
+        is_incoming = bool(init_payload.get("isIncoming", False))
+        win_title = f"Gelen Arama : {peer_name}" if is_incoming else f"Aranıyor : {peer_name}"
         if hasattr(app, "open_window"):
             open_wins = app.list_windows() if hasattr(app, "list_windows") else []
             if "call" in open_wins and self.call_window_ready:
@@ -274,7 +281,7 @@ class HyperAreaBackend:
                 app.open_window(
                     "call",
                     "call.html",
-                    title=f"HyperArea Arama · {peer_name}",
+                    title=win_title,
                     width=960,
                     height=640,
                     resizable=True,
@@ -335,6 +342,7 @@ class HyperAreaBackend:
 
     def stop(self) -> None:
         self.pty_manager.close_all()
+        self.desk_input_manager.stop_all()
         if self.discovery:
             self.discovery.stop()
         if self.tcp_server:
@@ -467,6 +475,10 @@ class HyperAreaBackend:
             tab_id = self.active_tabs.get(f"{sender_uid}:desk", "")
             if tab_id:
                 self.emit_ui("hyperarea:tab_response", {"tabId": tab_id, "func": "showError", "payload": {"message": "Uzak masaüstü isteği reddedildi."}})
+        elif ptype == "desktop_input":
+            self.desk_input_manager.execute_input(sender_uid, packet.get("payload", "{}"))
+        elif ptype == "desktop_close":
+            self.desk_input_manager.stop_session(sender_uid)
 
         # --- Voice / Video Call (KDE Connect-style actionable notification + separate call window) ---
         elif ptype == "call_request":
@@ -510,8 +522,8 @@ class HyperAreaBackend:
                 if isinstance(parsed, dict):
                     sig_obj = parsed
                     sig_type = str(parsed.get("type", ""))
-            except Exception:
-                pass
+            except (ValueError, TypeError) as exc:
+                clog.warn("PY:Call", f"Non-JSON rtc_signal payload received: {exc}")
             if sig_type and sig_type != "candidate":
                 clog.info("PY:Call", f"Incoming rtc_signal ({sig_type}) from {sender_uid} (active_call={self.active_call_uid})")
             desk_tab_id = self.active_tabs.get(f"{sender_uid}:desk", "")
@@ -621,6 +633,9 @@ class HyperAreaBackend:
                 self._enqueue_peer_packet(uid, {"type": "rtc_signal", "signal": data})
             elif action == "sendInput":
                 self._enqueue_peer_packet(uid, {"type": "desktop_input", "payload": data})
+            elif action == "closeConnection":
+                self.active_tabs.pop(f"{uid}:desk", None)
+                self._enqueue_peer_packet(uid, {"type": "desktop_close"})
             return {"ok": True}
 
         if plugin_type == "term":
@@ -641,10 +656,16 @@ class HyperAreaBackend:
             self._send_network_interfaces()
             self.call_js("loadPersonalInfo", self.settings.username, self.settings.about, self.settings.uid)
             self.call_js("onDeviceListReceived", self.registry.all_ui())
-            threading.Thread(
-                target=lambda: self.call_js("loadNativeMediaDevices", get_native_media_devices()),
-                daemon=True,
-            ).start()
+            def _load_devices_with_saved() -> None:
+                devs = get_native_media_devices()
+                devs["selected"] = {
+                    "camera": self.settings.selected_camera_id,
+                    "mic": self.settings.selected_mic_id,
+                    "speaker": self.settings.selected_speaker_id,
+                }
+                self.call_js("loadNativeMediaDevices", devs)
+
+            threading.Thread(target=_load_devices_with_saved, daemon=True).start()
             return {"ok": True}
 
         if command == "sendMsg":
@@ -688,8 +709,8 @@ class HyperAreaBackend:
                 title = arg2 or "HyperArea"
                 try:
                     app.notify(title, arg or "", tag=f"hyperarea-msg-{title}")
-                except Exception:
-                    pass
+                except Exception as exc:
+                    clog.warn("PY:Notify", f"Desktop notification suppressed: {exc}")
                 self.emit_ui("hyperarea:play_sound", {"src": "sounds/default_msg.mp3"})
             return {"ok": True}
 
@@ -722,6 +743,72 @@ class HyperAreaBackend:
                     self.call_js("handleFileDrop", file_infos, arg)
             return {"ok": True}
 
+        if command == "registerDroppedPaths":
+            try:
+                raw_list = json.loads(arg) if arg else []
+                self.dropped_files.clear()
+                for item in raw_list:
+                    s = str(item).strip()
+                    if s.startswith("file://"):
+                        s = unquote(urlparse(s).path)
+                    p = Path(s)
+                    if p.is_file():
+                        self.dropped_files.append(str(p))
+            except Exception as exc:
+                clog.warn("PY:Drop", f"registerDroppedPaths failed: {exc}")
+            return {"ok": True}
+
+        if command == "stageDroppedFiles":
+            try:
+                items = json.loads(arg) if arg else []
+                staged_dir = get_cache_dir() / "staged_uploads"
+                staged_dir.mkdir(parents=True, exist_ok=True)
+                self.dropped_files.clear()
+                for item in items:
+                    safe_name = Path(str(item.get("name") or "dosya.bin")).name
+                    b64_data = str(item.get("dataBase64") or "")
+                    if "," in b64_data:
+                        b64_data = b64_data.split(",", 1)[1]
+                    dst = staged_dir / f"{int(time.time() * 1000)}_{safe_name}"
+                    dst.write_bytes(base64.b64decode(b64_data))
+                    self.dropped_files.append(str(dst))
+            except Exception as exc:
+                clog.error("PY:Drop", "stageDroppedFiles failed", exc)
+            return {"ok": True}
+
+        if command == "cancelUpload":
+            ev = self.upload_cancel_events.pop(arg, None)
+            if ev is not None:
+                ev.set()
+            return {"ok": True}
+
+        if command == "retrySendFile":
+            try:
+                payload = json.loads(arg)
+                old_id = payload.get("oldMessageId", "")
+                target_uid = payload.get("targetUserUID", "")
+                hist = self.sent_files_history.get(old_id)
+                if not hist or not target_uid:
+                    self.call_js("showToast", "Yeniden gönderilecek dosya önbellekte bulunamadı.", "warning")
+                    return {"ok": False}
+                prev_files, _ = hist
+                valid = [f for f in prev_files if Path(f).is_file()]
+                if not valid:
+                    self.call_js("showToast", "Kaynak dosya diskte bulunamadı.", "error")
+                    return {"ok": False}
+                self.dropped_files.clear()
+                file_infos = []
+                for f_str in valid:
+                    p = Path(f_str)
+                    self.dropped_files.append(str(p))
+                    mime, _ = mimetypes.guess_type(str(p))
+                    mime = mime or "application/octet-stream"
+                    file_infos.append({"name": p.name, "size": p.stat().st_size, "type": mime})
+                self.call_js("handleFileDrop", file_infos, target_uid)
+            except Exception as exc:
+                clog.error("PY:FileTransfer", "retrySendFile failed", exc)
+            return {"ok": True}
+
         if command == "initiateSendFile":
             try:
                 payload = json.loads(arg)
@@ -731,10 +818,21 @@ class HyperAreaBackend:
                 files = []
                 while self.dropped_files:
                     files.append(self.dropped_files.popleft())
+                if not files:
+                    self.call_js("fileUploadComplete", msg_id, False, json.dumps("Gönderilecek dosya bulunamadı."))
+                    return {"ok": False}
+                self.sent_files_history[msg_id] = (list(files), is_secure)
                 target = self.registry.get(target_uid)
                 if not target:
                     self.call_js("fileUploadComplete", msg_id, False, json.dumps("Hedef cihaz bulunamadı."))
                     return {"ok": False}
+                cancel_ev = threading.Event()
+                self.upload_cancel_events[msg_id] = cancel_ev
+
+                def _on_done(m_id: str, ok: bool, message: str, lpath: str) -> None:
+                    self.upload_cancel_events.pop(m_id, None)
+                    self._emit_transfer_complete(m_id, ok, message, lpath)
+
                 threading.Thread(
                     target=send_files_to_peer,
                     args=(
@@ -747,7 +845,9 @@ class HyperAreaBackend:
                         self.signal,
                         lambda m_id, acc: self.call_js("onFileTransferResponse", m_id, acc),
                         self._emit_transfer_progress,
-                        self._emit_transfer_complete,
+                        _on_done,
+                        False,
+                        cancel_ev,
                     ),
                     daemon=True,
                 ).start()
@@ -760,8 +860,8 @@ class HyperAreaBackend:
             try:
                 payload = json.loads(arg)
                 self.pending_requests.resolve(payload["messageId"], payload.get("response") == "accept")
-            except Exception:
-                pass
+            except (ValueError, KeyError) as exc:
+                clog.warn("PY:FileTransfer", f"Invalid handleRequestResponse payload: {exc}")
             return {"ok": True}
 
         if command == "openFile":
@@ -826,7 +926,12 @@ class HyperAreaBackend:
             return {"ok": True}
 
         if command == "acceptDeskConnection":
+            self.desk_input_manager.start_session(arg)
             self._enqueue_peer_packet(arg, {"type": "desktop_accept"})
+            return {"ok": True}
+
+        if command == "stopDeskHostSession":
+            self.desk_input_manager.stop_session(arg)
             return {"ok": True}
 
         if command == "rejectDeskConnection":
@@ -871,8 +976,8 @@ class HyperAreaBackend:
                 sig_type = str(sig.get("type", ""))
                 if not target_uid:
                     target_uid = sig.get("targetUID", "")
-            except Exception:
-                pass
+            except (ValueError, TypeError) as exc:
+                clog.warn("PY:Call", f"Non-JSON sendRtcData payload: {exc}")
             if not target_uid and self.active_call_uid:
                 target_uid = self.active_call_uid
             if target_uid:
@@ -910,8 +1015,8 @@ class HyperAreaBackend:
                                         json.dumps(entry.get("data"), ensure_ascii=False) if entry.get("data") is not None else "",
                                     )
                         return {"ok": True}
-                except Exception:
-                    pass
+                except json.JSONDecodeError as exc:
+                    clog.warn("PY:LogBatch", f"Falling back to plain-text logBatch parser: {exc}")
             # logger.js sends newline-delimited formatted log lines
             for line in raw_text.splitlines():
                 if "[ERROR]" in line or "JS EXCEPTION" in line:
@@ -923,8 +1028,11 @@ class HyperAreaBackend:
         return {"ok": False, "command": command}
 
     def _send_network_interfaces(self) -> None:
+        active_ip = self.discovery.local_ip if self.discovery else self.settings.ip
         for iface in get_active_network_interfaces():
-            self.call_js("loadNetworkInterface", iface.to_ui_dict())
+            ui_dict = iface.to_ui_dict()
+            ui_dict["IsSelected"] = iface.IpAddress == active_ip
+            self.call_js("loadNetworkInterface", ui_dict)
 
     def _send_message(self, target_uid: str, msg_json: str) -> None:
         try:
@@ -1000,8 +1108,21 @@ def _on_window_hidden(_payload: Any = None) -> None:
     backend.window_focused = False
     try:
         app.notify("HyperArea", "Sistem tepsisinde çalışıyor.", tag="hyperarea-tray")
-    except Exception:
-        pass
+    except Exception as exc:
+        clog.warn("PY:Tray", f"Tray notification skipped: {exc}")
+
+
+@app.on("call_window_closed")
+def _on_call_window_closed(_payload: Any = None) -> None:
+    if backend.active_call_uid:
+        uid = backend.active_call_uid
+        clog.info("PY:Call", f"Native call window closed -> sending call_end to {uid}")
+        backend._enqueue_peer_packet(uid, {"type": "rtc_signal", "signal": json.dumps({"type": "call-end"})})
+        backend._enqueue_peer_packet(uid, {"type": "call_end"})
+        backend.active_call_uid = None
+        backend.pending_call_init = None
+        backend.call_window_ready = False
+        backend.pending_call_signals.clear()
 
 
 @app.on("second-instance")

@@ -34,7 +34,11 @@ class FileExplorer {
         this.csharpHandlers = {
             loadDrives: (drives) => this.renderDrives(drives),
             loadFolderContents: (contents) => this.renderExplorer(contents),
-            loadProfileDetails: (details) => this.updateProfileDetails(details)
+            loadProfileDetails: (details) => this.updateProfileDetails(details),
+            showError: (err) => {
+                console.warn("[RemoteExplorer]", err);
+                this.renderExplorer({ error: (err && err.message) || String(err || "Erişim hatası") });
+            }
         };
     }
 

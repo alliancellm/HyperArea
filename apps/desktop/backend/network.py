@@ -49,8 +49,9 @@ def get_active_network_interfaces() -> List[NetworkInterfaceInfo]:
                         BroadcastAddress=bcast,
                     )
                 )
-    except Exception:
-        pass
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        from central_logger import clog
+        clog.warn("PY:Network", f"ip addr enumeration fallback triggered: {exc}")
 
     if not interfaces:
         ip = get_primary_ip()

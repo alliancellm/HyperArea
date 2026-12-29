@@ -136,6 +136,7 @@ class SignalProtocolEngine:
     """Signal Protocol (X3DH + Double Ratchet + AES-256-GCM) engine for HyperArea."""
 
     def __init__(self, data_dir: Path, self_uid: str) -> None:
+        data_dir.mkdir(parents=True, exist_ok=True)
         self._data_dir = data_dir
         self._self_uid = self_uid
         self._identity_file = data_dir / "signal_identity.json"
@@ -185,7 +186,9 @@ class SignalProtocolEngine:
             raw = json.loads(self._sessions_file.read_text(encoding="utf-8"))
             for peer_uid, s_dict in raw.items():
                 self._sessions[peer_uid] = RatchetSession.from_dict(s_dict)
-        except Exception:
+        except (OSError, ValueError, KeyError) as exc:
+            from central_logger import clog
+            clog.warn("PY:Signal", f"Corrupted signal_sessions.json reset: {exc}")
             self._sessions = {}
 
     def _save_sessions(self) -> None:

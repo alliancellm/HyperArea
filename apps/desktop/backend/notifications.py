@@ -40,8 +40,9 @@ def send_actionable_notification(
                 on_accept()
             elif choice == "reject" and on_reject:
                 on_reject()
-        except Exception:
-            pass
+        except (OSError, subprocess.SubprocessError) as exc:
+            from central_logger import clog
+            clog.warn("PY:Notify", f"notify-send invocation ended without user action: {exc}")
 
     threading.Thread(target=_run, name="kde-notify-action", daemon=True).start()
     return True

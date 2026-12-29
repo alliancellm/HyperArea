@@ -39,8 +39,9 @@ def _list_pactl(kind: str, skip_monitors: bool = False) -> List[dict]:
             desc = entry.get("description") or entry.get("properties", {}).get("device.description") or name
             if name:
                 items.append({"deviceId": name, "label": desc})
-    except Exception:
-        pass
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        from central_logger import clog
+        clog.warn("PY:MediaDevices", f"pactl enumeration skipped for {kind}: {exc}")
     return items
 
 

@@ -523,6 +523,9 @@ document.addEventListener('DOMContentLoaded', () => {
         window.loadNetworkInterface = (interfaceObject) => {
             bridgeLogger.info('Ağ arayüzü bilgisi C# tan alındı.', interfaceObject);
             populateNetworkInterfaceSelector(interfaceObject, "Ağ Arayüzü");
+            if (interfaceObject && interfaceObject.IsSelected && networkSelect) {
+                networkSelect.value = interfaceObject.IpAddress;
+            }
         };
 
         window.loadPersonalInfo = (username, about, UID) => {
@@ -680,6 +683,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (['disconnected', 'failed', 'closed'].includes(pc.connectionState)) {
                     pc.close();
                     delete window.peerConnections[targetUID];
+                    window.bridge?.processCommand('stopDeskHostSession', targetUID, '', '');
                 }
             };
 
@@ -1254,8 +1258,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 messageInput.focus();
                 sendMessage();
             } else {
-                uiLogger.warn("Dosya yeniden gönderme şu an desteklenmiyor.");
-                showToast("Dosya yeniden gönderme şu an desteklenmiyor.", "warning");
+                window.bridge?.processCommand(
+                    'retrySendFile',
+                    JSON.stringify({ oldMessageId: msg.id, targetUserUID: currentUserUID }),
+                    '',
+                    ''
+                );
             }
         }
 

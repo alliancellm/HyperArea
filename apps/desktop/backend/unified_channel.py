@@ -14,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
+from central_logger import clog
 from config import NetworkConfig
 from signal_crypto import SignalProtocolEngine
 
@@ -51,7 +52,8 @@ def send_unified_packet(
         with socket.create_connection((target_ip, NetworkConfig.DATA_TRANSFER_PORT), timeout=timeout) as sock:
             sock.sendall(frame)
         return True
-    except Exception:
+    except Exception as exc:
+        clog.warn("PY:Unified", f"send_unified_packet failed ({packet.get('type')}) -> {target_ip}: {exc}")
         return False
 
 
@@ -104,7 +106,11 @@ def get_directory_content(dir_path: str) -> dict:
             for entry in it:
                 try:
                     st = entry.stat(follow_symlinks=False)
-                    mtime = datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M:%S")
+                    dt_mod = datetime.fromtimestamp(st.st_mtime)
+                    dt_crt = datetime.fromtimestamp(getattr(st, "st_birthtime", st.st_ctime))
+                    mtime = dt_mod.strftime("%Y-%m-%d %H:%M:%S")
+                    mtime_iso = dt_mod.isoformat()
+                    ctime_iso = dt_crt.isoformat()
                     if entry.is_dir(follow_symlinks=False):
                         entries.append(
                             {
@@ -112,6 +118,8 @@ def get_directory_content(dir_path: str) -> dict:
                                 "Type": "folder",
                                 "Path": str(Path(entry.path)),
                                 "LastModified": mtime,
+                                "LastWriteTime": mtime_iso,
+                                "CreationTime": ctime_iso,
                             }
                         )
                     else:
@@ -123,6 +131,8 @@ def get_directory_content(dir_path: str) -> dict:
                                 "Path": str(Path(entry.path)),
                                 "Size": st.st_size,
                                 "LastModified": mtime,
+                                "LastWriteTime": mtime_iso,
+                                "CreationTime": ctime_iso,
                             }
                         )
                 except OSError:
@@ -272,5 +282,6 @@ class UnifiedChannelServer:
                 sender_uid, plaintext = self._signal.decrypt_from_peer(env_json)
                 packet = json.loads(plaintext.decode("utf-8"))
                 self._on_packet(sender_uid, packet)
-            except Exception:
+            except Exception as exc:
+                clog.warn("PY:UnifiedServer", f"Failed to decode unified packet: {exc}")
                 return

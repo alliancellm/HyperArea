@@ -54,6 +54,7 @@ class RemoteDesktop {
     }
     
     destroy() {
+        this.callCSharp('closeConnection', '');
         if (this.peerConnection) {
             this.peerConnection.close();
             this.peerConnection = null;

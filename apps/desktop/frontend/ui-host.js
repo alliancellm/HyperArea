@@ -16,10 +16,11 @@
     if (btn) btn.click();
   };
 
-  // Populate native Linux camera / mic / speaker dropdowns in Settings
+  // Populate native Linux camera / mic / speaker dropdowns in Settings and restore saved choice
   window.loadNativeMediaDevices = function (devices) {
     if (!devices) return;
-    const fill = (selectId, list, emptyText) => {
+    const saved = devices.selected || {};
+    const fill = (selectId, list, emptyText, savedId) => {
       const sel = document.getElementById(selectId);
       if (!sel) return;
       sel.innerHTML = "";
@@ -34,13 +35,69 @@
         const opt = document.createElement("option");
         opt.value = d.deviceId || d.label;
         opt.textContent = d.label || d.deviceId;
+        if (savedId && opt.value === savedId) {
+          opt.selected = true;
+        }
         sel.appendChild(opt);
       });
     };
-    fill("camera-select", devices.cameras, "Kamera bulunamadı");
-    fill("mic-select", devices.mics, "Mikrofon bulunamadı");
-    fill("audio-output-select", devices.speakers, "Hoparlör bulunamadı");
+    fill("camera-select", devices.cameras, "Kamera bulunamadı", saved.camera);
+    fill("mic-select", devices.mics, "Mikrofon bulunamadı", saved.mic);
+    fill("audio-output-select", devices.speakers, "Hoparlör bulunamadı", saved.speaker);
   };
+
+  // Intercept HTML5 file drop & clipboard image paste so Python receives real file paths
+  function _fileToDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve({ name: file.name || "clipboard.png", dataBase64: String(reader.result || "") });
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+  }
+
+  window.addEventListener(
+    "drop",
+    function (e) {
+      if (!e.dataTransfer || !e.dataTransfer.files || e.dataTransfer.files.length === 0) return;
+      const uriList = (e.dataTransfer.getData("text/uri-list") || "")
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter((s) => s && !s.startsWith("#") && s.startsWith("file://"));
+      if (uriList.length > 0 && window.bridge) {
+        window.bridge.processCommand("registerDroppedPaths", JSON.stringify(uriList), "", "");
+        return;
+      }
+      const files = Array.from(e.dataTransfer.files);
+      Promise.all(files.map(_fileToDataUrl))
+        .then((staged) => {
+          if (window.bridge && staged.length > 0) {
+            window.bridge.processCommand("stageDroppedFiles", JSON.stringify(staged), "", "");
+          }
+        })
+        .catch((err) => console.error("[hyperarea-drop] stage failed", err));
+    },
+    true
+  );
+
+  window.addEventListener("paste", function (e) {
+    if (!e.clipboardData || !e.clipboardData.files || e.clipboardData.files.length === 0) return;
+    const activeChat = document.getElementById("chat-panel");
+    if (!activeChat || activeChat.style.display !== "flex") return;
+    const files = Array.from(e.clipboardData.files);
+    Promise.all(files.map(_fileToDataUrl))
+      .then((staged) => {
+        if (window.bridge && staged.length > 0) {
+          window.bridge.processCommand("stageDroppedFiles", JSON.stringify(staged), "", "");
+          const selectedCard = document.querySelector(".user-card.active");
+          const uid = selectedCard ? selectedCard.dataset.uid : "";
+          if (uid && typeof window.handleFileDrop === "function") {
+            window.handleFileDrop(files, uid);
+          }
+        }
+      })
+      .catch((err) => console.error("[hyperarea-paste] stage failed", err));
+  });
 
   // --- Custom Frameless Titlebar Controls ---
   document.addEventListener("DOMContentLoaded", function () {
@@ -62,21 +119,21 @@
     tabsContainer = document.createElement("div");
     tabsContainer.id = "hyper-tabs-host";
     tabsContainer.style.cssText =
-      "display:none;position:fixed;top:36px;left:0;right:0;bottom:0;z-index:9000;background:#111;flex-direction:column;";
+      "display:none;position:absolute;top:36px;left:0;right:0;bottom:0;z-index:9000;background:var(--bg-main,#0f172a);flex-direction:column;overflow:hidden;border-radius:0 0 14px 14px;";
 
     const backBar = document.createElement("div");
     backBar.style.cssText =
-      "height:32px;background:#181a20;color:#e2e8f0;display:flex;align-items:center;justify-content:space-between;padding:0 12px;font:12px system-ui,sans-serif;border-bottom:1px solid #2a2f3d;";
+      "height:38px;background:var(--bg-sidebar,#181a20);color:var(--text-primary,#e2e8f0);display:flex;align-items:center;justify-content:space-between;padding:0 14px;font:12.5px system-ui,sans-serif;border-bottom:1px solid var(--border-color,rgba(128,128,128,0.22));flex-shrink:0;";
     backBar.innerHTML = `
-      <button id="hyper-tabs-back-btn" style="background:#2d3345;color:#fff;border:0;border-radius:5px;padding:3px 10px;cursor:pointer;font-size:12px;">← Sohbete Dön</button>
-      <span style="opacity:.75;">HyperArea Eklentiler</span>
+      <button id="hyper-tabs-back-btn" style="background:var(--accent-color,#3b82f6);color:#fff;border:0;border-radius:7px;padding:5px 12px;cursor:pointer;font-size:12px;font-weight:600;">← Sohbete Dön</button>
+      <span style="opacity:.8;font-weight:500;">HyperArea Uzak Araçlar (Gezgin · Masaüstü · Terminal)</span>
       <span></span>`;
     tabsContainer.appendChild(backBar);
 
     tabsFrame = document.createElement("iframe");
     tabsFrame.src = "tab.html";
     tabsFrame.allow = "camera; microphone; display-capture; autoplay";
-    tabsFrame.style.cssText = "flex:1;width:100%;border:0;background:#fff;";
+    tabsFrame.style.cssText = "flex:1;width:100%;border:0;background:#0f172a;";
     tabsFrame.onload = function () {
       tabsReady = true;
       while (pendingTabCalls.length > 0) {

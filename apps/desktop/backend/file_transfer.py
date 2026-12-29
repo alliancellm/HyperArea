@@ -12,6 +12,7 @@ from typing import Callable, Dict, List, Optional
 
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
+from central_logger import clog
 from config import NetworkConfig
 from signal_crypto import SignalProtocolEngine
 
@@ -185,6 +186,7 @@ class FileTransferServer:
 
                 self._on_complete(message_id, True, "Dosya alındı.", last_saved_path)
             except Exception as exc:
+                clog.error("PY:FileServer", f"Incoming file transfer failed (msg={message_id})", exc)
                 if message_id:
                     self._on_complete(message_id, False, str(exc), "")
 
@@ -201,6 +203,7 @@ def send_files_to_peer(
     on_progress: Callable[[str, int, int, int], None],
     on_complete: Callable[[str, bool, str, str], None],
     auto_accept: bool = False,
+    cancel_event: Optional[threading.Event] = None,
 ) -> None:
     try:
         files_meta = []
@@ -250,6 +253,8 @@ def send_files_to_peer(
             for p in valid_paths:
                 with p.open("rb") as fh:
                     while True:
+                        if cancel_event is not None and cancel_event.is_set():
+                            raise InterruptedError("Gönderim kullanıcı tarafından iptal edildi.")
                         chunk = fh.read(CHUNK_SIZE)
                         if not chunk:
                             break
@@ -263,5 +268,9 @@ def send_files_to_peer(
                             last_emit = now
 
         on_complete(message_id, True, "Dosya gönderildi.", str(valid_paths[0]))
+    except InterruptedError as exc:
+        clog.info("PY:FileSender", f"Upload cancelled (msg={message_id}): {exc}")
+        on_complete(message_id, False, str(exc), "")
     except Exception as exc:
+        clog.error("PY:FileSender", f"Outgoing file transfer failed (msg={message_id})", exc)
         on_complete(message_id, False, str(exc), "")

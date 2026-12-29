@@ -1,0 +1,3 @@
+# Python runtime dependencies for HyperArea Desktop (Linux / Spectra >= 0.6.3)
+cryptography>=42.0
+# Framework: Spectra (installed via spectra CLI or pip from https://github.com/SIRIUS-B1T3/spectra)

@@ -69,7 +69,9 @@ class TcpMessageServer:
                     return
                 payload = _recv_exact(conn, length).decode("utf-8")
                 self._on_message(payload)
-            except Exception:
+            except Exception as exc:
+                from central_logger import clog
+                clog.warn("PY:TcpMsg", f"Incoming TCP message frame failed: {exc}")
                 return
 
 
