@@ -103,6 +103,22 @@
       });
     } else {
       window.addEventListener("DOMContentLoaded", () => {
+        const hasRTC = typeof (window.RTCPeerConnection || window.webkitRTCPeerConnection) !== "undefined";
+        _sendCentralLog(
+          hasRTC ? "INFO" : "WARN",
+          "CallWindowInit",
+          `call.html loaded: RTCPeerConnection=${hasRTC} secureContext=${!!window.isSecureContext} origin=${window.location.origin}`
+        );
+        if (!hasRTC && !sessionStorage.getItem("ha_rtc_reloaded")) {
+          sessionStorage.setItem("ha_rtc_reloaded", "1");
+          try {
+            sp.invoke("ensure_webrtc_ready", { win_id: "call" }).finally(() => {
+              window.location.reload();
+            });
+            return;
+          } catch (_) {}
+        }
+        sessionStorage.removeItem("ha_rtc_reloaded");
         setTimeout(() => {
           try { sp.emit("call_window_ready", {}); } catch (_) {}
         }, 80);

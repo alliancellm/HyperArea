@@ -6,6 +6,7 @@ import mimetypes
 import queue
 import re
 import shutil
+import subprocess
 import threading
 import time
 from collections import deque
@@ -89,55 +90,162 @@ class HyperAreaBackend:
         self.pty_manager = RemotePtyManager(on_output=self._on_pty_output)
         self._peer_queues: Dict[str, queue.Queue] = {}
         self._peer_queues_lock = threading.Lock()
+        self._gst_checked: bool = False
 
-    def _ensure_webkit_webrtc(self, win_id: str = "main") -> None:
-        """Force-enable WebKitGTK WebRTC & media_stream settings on Linux regardless of Spectra version."""
+    def _apply_webkit_settings_to_view(self, drv: Any, view: Any, label: str, reload_if_was_off: bool = False) -> None:
+        wk = getattr(drv, "wk", None)
+        if not wk or not view:
+            return
+        try:
+            import ctypes as C
+            get_st = getattr(wk, "webkit_web_view_get_settings", None)
+            if not get_st:
+                return
+            get_st.restype = C.c_void_p
+            get_st.argtypes = [C.c_void_p]
+            st = get_st(view)
+            if not st:
+                return
+
+            get_rtc = getattr(wk, "webkit_settings_get_enable_webrtc", None)
+            before_rtc = None
+            if get_rtc:
+                get_rtc.restype = C.c_int
+                get_rtc.argtypes = [C.c_void_p]
+                before_rtc = int(get_rtc(st))
+
+            for fn_name, val in (
+                ("webkit_settings_set_enable_webrtc", 1),
+                ("webkit_settings_set_enable_media_stream", 1),
+                ("webkit_settings_set_enable_mediasource", 1),
+                ("webkit_settings_set_enable_webaudio", 1),
+                ("webkit_settings_set_media_playback_requires_user_gesture", 0),
+            ):
+                fn = getattr(wk, fn_name, None)
+                if fn:
+                    fn.restype = None
+                    fn.argtypes = [C.c_void_p, C.c_int]
+                    fn(st, val)
+
+            # Also ensure WebKitFeature 'PeerConnection' & 'ScreenCapture' are enabled in WebKitGTK 2.54+
+            get_fl = getattr(wk, "webkit_settings_get_all_features", None)
+            fl_len = getattr(wk, "webkit_feature_list_get_length", None)
+            fl_get = getattr(wk, "webkit_feature_list_get", None)
+            f_id = getattr(wk, "webkit_feature_get_identifier", None)
+            set_fe = getattr(wk, "webkit_settings_set_feature_enabled", None)
+            if get_fl and fl_len and fl_get and f_id and set_fe:
+                get_fl.restype = C.c_void_p
+                get_fl.argtypes = []
+                fl_len.restype = C.c_size_t
+                fl_len.argtypes = [C.c_void_p]
+                fl_get.restype = C.c_void_p
+                fl_get.argtypes = [C.c_void_p, C.c_size_t]
+                f_id.restype = C.c_char_p
+                f_id.argtypes = [C.c_void_p]
+                set_fe.restype = None
+                set_fe.argtypes = [C.c_void_p, C.c_void_p, C.c_int]
+                fl = get_fl()
+                if fl:
+                    for idx in range(int(fl_len(fl))):
+                        feat = fl_get(fl, idx)
+                        ident = (f_id(feat) or b"").decode("utf-8", errors="ignore")
+                        if ident in ("PeerConnection", "ScreenCapture", "MediaDevices", "MediaStream"):
+                            set_fe(st, feat, 1)
+
+            after_rtc = int(get_rtc(st)) if get_rtc else None
+            reloaded = False
+            if reload_if_was_off and before_rtc == 0:
+                wk_reload = getattr(wk, "webkit_web_view_reload", None)
+                if wk_reload:
+                    wk_reload.restype = None
+                    wk_reload.argtypes = [C.c_void_p]
+                    wk_reload(view)
+                    reloaded = True
+            clog.info(
+                "PY:WebKit",
+                f"WebKitGTK settings [{label}]: before_webrtc={before_rtc} after_webrtc={after_rtc} reloaded={reloaded}",
+            )
+        except Exception as exc:
+            clog.error("PY:WebKit", f"Failed to apply WebRTC settings [{label}]", exc)
+
+    def _install_webkit_driver_hook(self) -> None:
+        """Hook Spectra LinuxWebKitDriver so secondary windows get WebRTC enabled BEFORE wk_load_uri."""
         drv = getattr(app, "driver", None)
         if drv is None or getattr(drv, "platform", "") != "linux":
             return
-        wk = getattr(drv, "wk", None)
-        if wk is None:
+        cfg = getattr(drv, "cfg", None)
+        if cfg is not None:
+            wv = dict(getattr(cfg, "webview", None) or {})
+            wv.update(
+                {
+                    "webrtc": True,
+                    "media_stream": True,
+                    "mediasource": True,
+                    "webaudio": True,
+                    "autoplay": True,
+                    "clipboard": True,
+                    "permissions": "allow",
+                }
+            )
+            try:
+                cfg.webview = wv
+            except Exception:
+                pass
+        if not getattr(drv, "_ha_webrtc_hooked", False) and hasattr(drv, "_configure_view_settings"):
+            orig_cfg = drv._configure_view_settings
+
+            def _hooked_configure(view: Any, *, devtools: bool = False) -> None:
+                orig_cfg(view, devtools=devtools)
+                self._apply_webkit_settings_to_view(drv, view, "pre-load", reload_if_was_off=False)
+
+            drv._configure_view_settings = _hooked_configure
+            drv._ha_webrtc_hooked = True
+
+    def _ensure_webkit_webrtc(self, win_id: str = "main", force_reload: bool = False) -> None:
+        """Force-enable WebKitGTK WebRTC & media_stream settings on Linux regardless of Spectra version."""
+        self._install_webkit_driver_hook()
+        drv = getattr(app, "driver", None)
+        if drv is None or getattr(drv, "platform", "") != "linux":
             return
 
         def _apply() -> None:
-            try:
-                import ctypes as C
-                view = getattr(drv, "view", None) if win_id == "main" else (getattr(drv, "_extra", {}).get(win_id) or {}).get("view")
-                if not view:
-                    return
-                get_st = getattr(wk, "webkit_web_view_get_settings", None)
-                if not get_st:
-                    return
-                get_st.restype = C.c_void_p
-                get_st.argtypes = [C.c_void_p]
-                st = get_st(view)
-                if not st:
-                    return
-                for fn_name, val in (
-                    ("webkit_settings_set_enable_webrtc", 1),
-                    ("webkit_settings_set_enable_media_stream", 1),
-                    ("webkit_settings_set_enable_mediasource", 1),
-                    ("webkit_settings_set_enable_webaudio", 1),
-                    ("webkit_settings_set_media_playback_requires_user_gesture", 0),
-                ):
-                    fn = getattr(wk, fn_name, None)
-                    if fn:
-                        fn.restype = None
-                        fn.argtypes = [C.c_void_p, C.c_int]
-                        fn(st, val)
-                get_rtc = getattr(wk, "webkit_settings_get_enable_webrtc", None)
-                rtc_val = None
-                if get_rtc:
-                    get_rtc.restype = C.c_int
-                    get_rtc.argtypes = [C.c_void_p]
-                    rtc_val = int(get_rtc(st))
-                clog.info("PY:WebKit", f"Verified WebKitGTK settings for window={win_id}: enable_webrtc={rtc_val}")
-            except Exception as exc:
-                clog.error("PY:WebKit", f"Failed to enforce WebRTC settings on window={win_id}", exc)
+            view = getattr(drv, "view", None) if win_id == "main" else (getattr(drv, "_extra", {}).get(win_id) or {}).get("view")
+            if not view:
+                return
+            self._apply_webkit_settings_to_view(drv, view, f"window={win_id}", reload_if_was_off=True)
+            if force_reload:
+                wk = getattr(drv, "wk", None)
+                wk_reload = getattr(wk, "webkit_web_view_reload", None) if wk else None
+                if wk_reload:
+                    import ctypes as C
+                    wk_reload.restype = None
+                    wk_reload.argtypes = [C.c_void_p]
+                    wk_reload(view)
 
         dispatch = getattr(drv, "dispatch", None)
         if callable(dispatch):
             dispatch(_apply)
+
+    def _check_gstreamer_webrtc(self) -> None:
+        if self._gst_checked:
+            return
+        self._gst_checked = True
+        gst_bin = shutil.which("gst-inspect-1.0")
+        if not gst_bin:
+            clog.warn("PY:GStreamer", "gst-inspect-1.0 not found on PATH; cannot verify GStreamer WebRTC plugins")
+            return
+        required = ("webrtcbin", "nicesrc", "srtpenc", "dtlssrtpenc", "sctpenc", "opusenc")
+        missing: List[str] = []
+        for elem in required:
+            res = subprocess.run([gst_bin, elem], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if res.returncode != 0:
+                missing.append(elem)
+        if missing:
+            fix_cmd = "sudo pacman -S --needed gst-plugins-bad gst-plugins-good gst-plugins-base libnice libsrtp gupnp-igd opus libvpx"
+            clog.error("PY:GStreamer", f"MISSING GStreamer WebRTC elements {missing}! WebKitGTK disables RTCPeerConnection without them. Fix: {fix_cmd}")
+            self.call_js("showToast", f"WebRTC GStreamer eklentisi eksik ({', '.join(missing)}). Kurun: libsrtp libnice gst-plugins-bad", "error")
+        else:
+            clog.info("PY:GStreamer", f"All required GStreamer WebRTC elements verified: {list(required)}")
 
     def call_js(self, fn: str, *args: Any) -> None:
         payload = {"fn": fn, "args": list(args)}
@@ -154,6 +262,7 @@ class HyperAreaBackend:
 
     def open_call_window(self, init_payload: dict, peer_name: str) -> None:
         self.pending_call_init = init_payload
+        self._install_webkit_driver_hook()
         if hasattr(app, "open_window"):
             open_wins = app.list_windows() if hasattr(app, "list_windows") else []
             if "call" in open_wins and self.call_window_ready:
@@ -219,8 +328,10 @@ class HyperAreaBackend:
         )
         self.unified_server.start()
 
-        app.log(f"[HyperArea] Signal Protocol ready | IP={self.discovery.local_ip} | UID={self.settings.uid} | Log={clog.log_path}")
-        clog.info("PY:Boot", f"Started HyperArea IP={self.discovery.local_ip} UID={self.settings.uid}")
+        import spectra as _sp
+        sp_ver = getattr(_sp, "__version__", "?")
+        app.log(f"[HyperArea] Signal Protocol ready | IP={self.discovery.local_ip} | UID={self.settings.uid} | Spectra={sp_ver} | Log={clog.log_path}")
+        clog.info("PY:Boot", f"Started HyperArea IP={self.discovery.local_ip} UID={self.settings.uid} Spectra={sp_ver}")
 
     def stop(self) -> None:
         self.pty_manager.close_all()
@@ -525,6 +636,7 @@ class HyperAreaBackend:
     def handle_command(self, command: str, arg: str = "", arg2: str = "", arg3: str = "") -> dict:
         if command == "cefIsReady":
             self._ensure_webkit_webrtc("main")
+            threading.Thread(target=self._check_gstreamer_webrtc, daemon=True).start()
             self.join_self()
             self._send_network_interfaces()
             self.call_js("loadPersonalInfo", self.settings.username, self.settings.about, self.settings.uid)
@@ -936,6 +1048,12 @@ def process_command(command: str = "", arg: str = "", arg2: str = "", arg3: str 
 @app.bind
 def handle_plugin_action(tab_id: str = "", uid: str = "", plugin_type: str = "", action: str = "", data: str = "") -> dict:
     return backend.handle_plugin_action(tab_id, uid, plugin_type, action, data)
+
+
+@app.bind
+def ensure_webrtc_ready(win_id: str = "call") -> dict:
+    backend._ensure_webkit_webrtc(win_id, force_reload=False)
+    return {"ok": True}
 
 
 if __name__ == "__main__":
